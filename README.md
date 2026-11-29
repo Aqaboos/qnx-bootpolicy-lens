@@ -31,7 +31,7 @@ You can also pass the trusted executable with `--secpolcompile-exe`. The verific
 
 Exit code `1` means a finding met `--fail-on` (default: high) or the QNX compiler rejected the policy. Exit code `2` means a command or file error, or that requested compiler verification could not complete. Use `--profile development` when inspecting a generation image and `--fail-on none` for a report-only scan.
 
-JSON reports omit complete input file contents by default. Add `--include-source` only when you intend to share the full buildfile or policy text; finding evidence excerpts are always included and should also be reviewed for secrets before sharing.
+JSON reports omit complete input file contents by default. Add `--include-source` only when you intend to share the full buildfile or policy text. Findings include evidence excerpts, and the startup timeline includes complete recognized command lines even when there are no findings. All report formats may contain file paths or command arguments; review them for secrets before sharing.
 
 `pip install -e .` adds the `bootpolicy-lens` console command. No runtime packages are required beyond Python's standard library.
 
@@ -42,7 +42,7 @@ python -m unittest discover -s tests -q
 python -m evaluation.run --strict
 ```
 
-The current suite has 49 passing tests. The [synthetic evaluation](evaluation/README.md) has 43 scored original excerpts with 25 labeled rule occurrences. The scanner detected all 25 and emitted no unmatched rules on that corpus. Three uncertainty probes are excluded from those counts. These numbers describe results on the supplied excerpts. Validation with a licensed QNX SDP 8.0 compiler and a built or running image is pending.
+The current suite has 53 passing tests. The [synthetic evaluation](evaluation/README.md) has 43 scored original excerpts with 25 labeled rule occurrences. The scanner detected all 25 and emitted no unmatched rules on that corpus. Three uncertainty probes are excluded from those counts. These numbers describe results on the supplied excerpts. Validation with a licensed QNX SDP 8.0 compiler and a built or running image is pending.
 
 The [official BSP source evaluation](evaluation/OFFICIAL_BSP.md) downloads and verifies two pinned QNX SDP 8.0 Raspberry Pi buildfiles, then runs the host analyzer on their unmodified startup text. It reports 11 recognized events and zero findings for Pi 4, and six events and zero findings for Pi 5. In two explicitly edited Pi 4 text controls, a late policy push produces one source-linked high finding and an early policy push clears it. Run `python -m evaluation.official_bsp` to reproduce the static check. The [codelab](docs/codelab.md) walks through the review workflow.
 

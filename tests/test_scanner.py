@@ -17,6 +17,10 @@ class DeploymentDecisionTests(unittest.TestCase):
         development, _ = ids("mkqnximage", text, production=False)
         self.assertNotIn("QNX-IMG-SECPOL-OPEN", development)
 
+    def test_whole_quoted_secpol_option_keeps_open_mode(self):
+        found, _ = ids("mkqnximage", 'mkqnximage "--secpol=open"')
+        self.assertIn("QNX-IMG-SECPOL-OPEN", found)
+
     def test_explicit_secure_mode_is_not_flagged(self):
         found, _ = ids("mkqnximage", "mkqnximage --secpol=secure --policy=deployment.txt")
         self.assertFalse(any(rule.startswith("QNX-IMG-") for rule in found))

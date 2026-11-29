@@ -22,6 +22,13 @@ _LICENSE_ERRORS = {
 }
 
 
+def discover_compiler() -> Path | None:
+    """Find the same host compiler that verify_policy would use from PATH."""
+    name = "secpolcompile.exe" if os.name == "nt" else "secpolcompile"
+    found = shutil.which(name)
+    return Path(found) if found is not None else None
+
+
 @dataclass(frozen=True)
 class PolicyVerification:
     status: VerificationStatus
@@ -67,8 +74,7 @@ def verify_policy(
     if not policies:
         raise ValueError("Policy verification requires at least one policy file.")
 
-    name = "secpolcompile.exe" if os.name == "nt" else "secpolcompile"
-    discovered = str(executable) if executable is not None else shutil.which(name)
+    discovered = executable if executable is not None else discover_compiler()
     if discovered is None:
         return PolicyVerification("unavailable", "secpolcompile was not found on PATH.")
 

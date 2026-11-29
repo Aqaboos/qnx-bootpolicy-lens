@@ -22,10 +22,14 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python }}
+      - name: Compile Python source
+        run: python -m compileall -q qnx_guard
       - name: Unit tests
         run: python -m unittest discover -s tests -q
       - name: Synthetic evaluation
         run: python -m evaluation.run --strict
+      - name: Exercise CLI on review fixture
+        run: python -m qnx_guard --buildfile examples/review.build --policy examples/review.policy --format sarif --out reports/review.sarif --fail-on none
 
   official-bsp-source:
     name: Pinned QNX BSP source replay

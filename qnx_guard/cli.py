@@ -11,7 +11,7 @@ from typing import TextIO
 from .model import InputFile
 from .reports import render_html, render_sarif, render_text, terminal_safe
 from .scanner import scan
-from .sdk import verify_policy
+from .sdk import discover_compiler, verify_policy
 
 
 def parser() -> argparse.ArgumentParser:
@@ -84,7 +84,8 @@ def main(argv: list[str] | None = None) -> int:
         argument_parser.error("supply at least one --buildfile, --policy, or mkqnximage command")
 
     result = scan(inputs, production=args.profile == "production")
-    verification = verify_policy(args.policy, executable=args.secpolcompile_exe) if args.verify_policy else None
+    compiler = (args.secpolcompile_exe or discover_compiler()) if args.verify_policy else None
+    verification = verify_policy(args.policy, executable=compiler) if args.verify_policy else None
     if args.format == "json":
         document = result.to_dict()
         if not args.include_source:
@@ -105,8 +106,8 @@ def main(argv: list[str] | None = None) -> int:
             input_paths = [*args.buildfile, *args.policy]
             if args.mkqnximage_command_file is not None:
                 input_paths.append(args.mkqnximage_command_file)
-            if args.secpolcompile_exe is not None and args.secpolcompile_exe.exists():
-                input_paths.append(args.secpolcompile_exe)
+            if compiler is not None and compiler.exists():
+                input_paths.append(compiler)
             if args.out.exists() and any(args.out.samefile(path) for path in input_paths):
                 _print_report(terminal_safe(
                     f"bootpolicy-lens: report output would overwrite an input file: {args.out}"

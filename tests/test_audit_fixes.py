@@ -10,6 +10,17 @@ def scan_startup(command, *, prefix=""):
 
 
 class StartupOrderTests(unittest.TestCase):
+    def test_duplicate_inline_script_target_withholds_enforcement_order(self):
+        build = (
+            "[+dupignore]\n"
+            "[+script] startup = {\npipe\n}\n"
+            "[+script] startup = {\non -T default secpolpush\n}\n"
+        )
+        result = scan([InputFile(kind="buildfile", path="startup.build", text=build)])
+        self.assertEqual(result.findings, [])
+        self.assertTrue(any("duplicate inline startup-script" in note
+                            for note in result.scope_notes))
+
     def test_local_environment_assignments_preserve_commands_and_order(self):
         result = scan_startup('VAR=global\n[+session] VAR="local value" EMPTY= on -T default pipe')
         self.assertEqual([event.line for event in result.timeline], [3, 4])
@@ -105,7 +116,7 @@ class AttachmentSyntaxTests(unittest.TestCase):
                 (1, "QNX-POL-ATTACH-ROOT-RECURSIVE", "high"),
                 (1, "QNX-POL-ATTACH-ANY-FTYPE", "medium"),
                 (2, "QNX-POL-ATTACH-ANY-FTYPE", "medium"),
-                (5, "QNX-POL-ATTACH-ROOT-RECURSIVE", "medium"),
+                (5, "QNX-POL-ATTACH-ROOT-RECURSIVE", "high"),
                 (6, "QNX-POL-ATTACH-ROOT-RECURSIVE", "high"),
             ],
         )
@@ -114,6 +125,7 @@ class AttachmentSyntaxTests(unittest.TestCase):
         source = (
             "allow_link app_t /...;\n"
             "allow_link app_t /usr/lib/*;\n"
+            "allow_link app_t /usr/lib/...;\n"
             "allow_link app_t /usr/lib/ldqnx-64.so.2;\n"
             "allow_link app_t /usr/lib64/*;\n"
             "allow_link app_t /usr/lib/*/plugin;\n"
@@ -125,8 +137,17 @@ class AttachmentSyntaxTests(unittest.TestCase):
             [
                 (1, "QNX-POL-LINK-LOADER-WILDCARD", "medium"),
                 (2, "QNX-POL-LINK-LOADER-WILDCARD", "medium"),
-                (3, "QNX-POL-LINK-LOADER", "high"),
+                (3, "QNX-POL-LINK-LOADER-WILDCARD", "medium"),
+                (4, "QNX-POL-LINK-LOADER", "high"),
             ],
         )
         self.assertIn("/...", result.findings[0].explanation)
         self.assertIn("/usr/lib/*", result.findings[1].explanation)
+
+    def test_mount_plus_root_scope_includes_regular_opens(self):
+        result = scan([InputFile("policy", "test.policy",
+                                 "allow_attach svc_t mount+:/...;\n")])
+        self.assertEqual([(finding.rule_id, finding.severity)
+                          for finding in result.findings],
+                         [("QNX-POL-ATTACH-ROOT-RECURSIVE", "high")])
+        self.assertIn("regular opens", result.findings[0].explanation)

@@ -2,9 +2,11 @@ import contextlib
 import io
 import json
 import os
+import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from qnx_guard.cli import main
 from qnx_guard.model import Finding, ScanResult
@@ -36,6 +38,20 @@ class OutputSafetyTests(unittest.TestCase):
             with contextlib.redirect_stderr(io.StringIO()):
                 self.assertEqual(main(["--policy", str(source), "--out", str(alias)]), 2)
             self.assertEqual(source.read_bytes(), original)
+
+    def test_report_cannot_overwrite_compiler_discovered_on_path(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            policy = Path(temp_dir) / "accepted.py"
+            policy.write_text("pass\n", encoding="utf-8")
+            compiler = Path(sys.executable)
+            before = (compiler.stat().st_size, compiler.read_bytes()[:64])
+            with patch("qnx_guard.sdk.shutil.which", return_value=str(compiler)):
+                with contextlib.redirect_stderr(io.StringIO()) as stderr:
+                    status = main(["--policy", str(policy), "--verify-policy",
+                                   "--out", str(compiler), "--fail-on", "none"])
+            self.assertEqual(status, 2)
+            self.assertIn("would overwrite an input file", stderr.getvalue())
+            self.assertEqual((compiler.stat().st_size, compiler.read_bytes()[:64]), before)
 
     def test_json_includes_source_only_on_request(self):
         with tempfile.TemporaryDirectory() as temp_dir:

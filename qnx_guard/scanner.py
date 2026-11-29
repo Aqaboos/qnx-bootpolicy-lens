@@ -151,14 +151,14 @@ def _scan_policy(item: InputFile, findings: list[Finding]) -> None:
             )
             if root_path:
                 ftype = root_path.group("ftype")
-                scope = (
-                    "for the specified file type " + ftype.removesuffix(":")
-                    if ftype and ftype != "*" else "for all file types"
-                    if ftype == "*" else ""
-                )
+                name = ftype.removesuffix(":") if ftype else ""
+                scope = (f"for regular opens and the {name[:-1]} file type"
+                         if name.endswith("+") else
+                         f"for the specified file type {name}" if name and name != "*" else
+                         "for all file types" if name == "*" else "")
                 findings.append(Finding(
                     "QNX-POL-ATTACH-ROOT-RECURSIVE",
-                    "medium" if ftype and ftype != "*" else "high",
+                    "medium" if name and name != "*" and not name.endswith("+") else "high",
                     item.path, line,
                     statement,
                     "This rule permits attachment at any path below /"
@@ -193,7 +193,7 @@ def _scan_policy(item: InputFile, findings: list[Finding]) -> None:
                     DOC_POLICY,
                 ))
             else:
-                broad_path = re.search(r"(?<=[\s{])(?:/\.\.\.|/usr/lib/\*)(?=\s|[};])", statement)
+                broad_path = re.search(r"(?<=[\s{])(?:/\.\.\.|/usr/lib/\*|/usr/lib/\.\.\.)(?=\s|[};])", statement)
                 if broad_path:
                     findings.append(Finding(
                         "QNX-POL-LINK-LOADER-WILDCARD", "medium", item.path, line, statement,
@@ -265,6 +265,8 @@ def _mkqnx_commands(text: str) -> list[tuple[int, str, tuple[str, ...]]]:
             words = tuple(shlex.split(command, posix=False))
         except ValueError:
             words = ()
+        words = tuple(word[1:-1] if len(word) > 1 and word[0] == word[-1]
+                      and word[0] in ('"', "'") else word for word in words)
         if not words:
             continue
         if words[0] in ("$", ">", "&"):
@@ -388,12 +390,14 @@ _ON_WITH_ARG = {
 _ON_WITHOUT_ARG = {"-ad", "-ae", "-d", "-E", "-h", "-s", "--critical"}
 
 
-def _script_blocks(item: InputFile, scope_notes: list[str]) -> tuple[list[tuple[int, str]], bool]:
+def _script_blocks(item: InputFile, scope_notes: list[str]) -> tuple[list[tuple[int, str, str]], bool, set[str]]:
     clean = _without_hash_comments(item.text)
-    blocks: list[tuple[int, str]] = []
+    blocks: list[tuple[int, str, str]] = []
     position = 0
     script_attribute = False
     external_script = False
+    script_targets: set[str] = set()
+    duplicate_script_targets: set[str] = set()
     while position < len(clean):
         line_end = clean.find("\n", position)
         if line_end == -1:
@@ -449,18 +453,22 @@ def _script_blocks(item: InputFile, scope_notes: list[str]) -> tuple[list[tuple[
                 )
             break
         if is_script:
+            target = match.group("name").strip('"')
+            if target in script_targets:
+                duplicate_script_targets.add(target)
+            script_targets.add(target)
             blocks.append((clean.count("\n", 0, body_start) + 1,
-                           clean[body_start : cursor - 1]))
+                           clean[body_start : cursor - 1], target))
         position = cursor
     if not blocks:
         if item.path.lower().endswith((".sh", ".script")):
-            blocks.append((1, clean))
+            blocks.append((1, clean, item.path))
         else:
             scope_notes.append(
                 f"{item.path}: no visible startup-script block was found; "
                 "[+include] files and external startup scripts are outside this input."
             )
-    return blocks, external_script
+    return blocks, external_script, duplicate_script_targets
 
 
 def _on_target(words: tuple[str, ...]) -> tuple[str | None, bool, bool, int]:
@@ -561,12 +569,14 @@ def _is_service_or_detached(command: _Command) -> bool:
 
 
 def _scan_buildfile(item: InputFile, production: bool, result: ScanResult) -> None:
-    blocks, external_script = _script_blocks(item, result.scope_notes)
+    blocks, external_script, duplicate_script_targets = _script_blocks(item, result.scope_notes)
     commands = [
         command
-        for block_index, (first_line, body) in enumerate(blocks, start=1)
+        for block_index, (first_line, body, _) in enumerate(blocks, start=1)
         for command in _commands_in_block(item, block_index, first_line, body)
     ]
+    ambiguous_blocks = {index for index, (_, _, target) in enumerate(blocks, start=1)
+                        if target in duplicate_script_targets}
     # mkifs concatenates visible [+script] files in buildfile order.  An
     # inclusion or external script can insert unseen commands, so suppress
     # source-order conclusions when either is present.
@@ -576,9 +586,15 @@ def _scan_buildfile(item: InputFile, production: bool, result: ScanResult) -> No
     ))
     has_control_flow = any(
         _CONTROL_FLOW.match(line.strip())
-        for _, body in blocks for line in body.splitlines()
+        for _, body, _ in blocks for line in body.splitlines()
     )
-    reliable_order = not has_unresolved and not has_control_flow
+    reliable_order = not has_unresolved and not has_control_flow and not duplicate_script_targets
+    if duplicate_script_targets:
+        result.scope_notes.append(
+            f"{item.path}: duplicate inline startup-script target names may be "
+            "ignored or rejected by mkifs; findings for those scripts and "
+            "source-order enforcement findings were withheld. Check the resulting image."
+        )
     if has_unresolved:
         result.scope_notes.append(
             f"{item.path}: included or external script content may alter "
@@ -628,12 +644,14 @@ def _scan_buildfile(item: InputFile, production: bool, result: ScanResult) -> No
             event = "background_process_start"
             detail = f"Source-order background start of {command.executable}."
         if event is not None:
+            if command.block in ambiguous_blocks:
+                detail += " Duplicate script target may be ignored or rejected by mkifs."
             result.timeline.append(TimelineEvent(
                 len(result.timeline) + 1, item.path, command.line,
                 event, command.text, detail,
             ))
 
-        if not production:
+        if not production or command.block in ambiguous_blocks:
             continue
         if command.on_type and command.on_type.lower() == "default":
             result.findings.append(Finding(
@@ -690,7 +708,7 @@ def _scan_buildfile(item: InputFile, production: bool, result: ScanResult) -> No
                 "resource managers should start after it.",
                 "Push the compiled policy before starting this "
                 "process; verify the actual boot sequence.",
-                DOC_PUSH,
+                DOC_BOOT,
             ))
 
 
