@@ -53,12 +53,37 @@ class TimelineEvent:
         return asdict(self)
 
 
+@dataclass(frozen=True)
+class SourceEvidence:
+    file: str
+    line: int
+    text: str
+
+
+@dataclass(frozen=True)
+class PolicyPathRule:
+    kind: Literal["allow_attach", "allow_link"]
+    source: SourceEvidence
+    attribute: SourceEvidence | None = None
+
+
+@dataclass(frozen=True)
+class StartupPolicyBinding:
+    launch: SourceEvidence
+    executable: str
+    type_name: str
+    policy_file: str
+    declarations: list[SourceEvidence]
+    path_rules: list[PolicyPathRule]
+
+
 @dataclass
 class ScanResult:
     findings: list[Finding] = field(default_factory=list)
     timeline: list[TimelineEvent] = field(default_factory=list)
     inputs: list[InputFile] = field(default_factory=list)
     scope_notes: list[str] = field(default_factory=list)
+    startup_policy_bindings: list[StartupPolicyBinding] = field(default_factory=list)
 
     def to_dict(self) -> dict:
         return asdict(self)

@@ -14,7 +14,7 @@
               "shortDescription": {
                 "text": "The visible inline scripts start a known service or a background process (marked by &, on -d, or on -t) before the first secpolpush. QNX says policy enforcement begins at secpolpush and resource managers should start after it."
               },
-              "helpUri": "https://qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.utilities/topic/s/secpolpush.html"
+              "helpUri": "https://qnx.com/developers/docs/8.0/com.qnx.doc.security.system/topic/manual/using_security_policies.html"
             },
             {
               "id": "QNX-BOOT-GENERATOR-IN-DEPLOYMENT",
@@ -206,6 +206,25 @@
                 }
               }
             }
+          ],
+          "relatedLocations": [
+            {
+              "id": 1,
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "examples/review.build"
+                },
+                "region": {
+                  "startLine": 4,
+                  "snippet": {
+                    "text": "on -T logger_t slogger2"
+                  }
+                }
+              },
+              "message": {
+                "text": "Startup command names policy type logger_t in supplied text."
+              }
+            }
           ]
         },
         {
@@ -226,6 +245,25 @@
                     "text": "allow_link logger_t /usr/lib/ldqnx-64.so.2;"
                   }
                 }
+              }
+            }
+          ],
+          "relatedLocations": [
+            {
+              "id": 1,
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "examples/review.build"
+                },
+                "region": {
+                  "startLine": 4,
+                  "snippet": {
+                    "text": "on -T logger_t slogger2"
+                  }
+                }
+              },
+              "message": {
+                "text": "Startup command names policy type logger_t in supplied text."
               }
             }
           ]
@@ -255,6 +293,7 @@
       ],
       "properties": {
         "scopeNotes": [
+          "Startup policy bindings compare literal on -T launches with each supplied policy independently. They show explicit declarations and single-subject allow_attach and allow_link rules, including previously declared attributes named on a type declaration. Policy selection and effective permissions require separate verification.",
           "Static review of supplied text only: configuration files, saved mkqnximage options, buildfile includes, external scripts, branches, compiled policy and target behavior are not resolved. A clean result does not prove that the deployed system is secure."
         ]
       }

@@ -17,9 +17,9 @@ python -m qnx_guard --buildfile examples/review.build --policy examples/review.p
 Start-Process (Resolve-Path reports/demo.html).Path
 ```
 
-**Show:** The startup timeline and `QNX-BOOT-PUSH-AFTER-SERVICE`. Highlight the two cited lines, then show the policy-generation, image-mode and recursive path-grant findings.
+**Show:** The startup timeline and `QNX-BOOT-PUSH-AFTER-SERVICE`. Highlight the two cited lines, then show **Startup policy bindings** for `slogger2`, including the `logger_t` declaration and the broad path rule.
 
-**Say:** “The boot-order finding points to the service at line four and the policy push at line five. The same report shows that the image command uses open generation mode and the text policy grants a resource manager attachment across the path space.”
+**Say:** “The boot-order finding points to the service at line four and the policy push at line five. The startup policy section follows that same command’s logger type into the supplied policy. You can see the declaration and the broad attachment rule on their own lines. The report also identifies the image command’s open generation mode.”
 
 ## 1:10–1:45 — Review the revised inputs
 
@@ -37,9 +37,9 @@ python -m qnx_guard --buildfile examples/secure.build --policy examples/secure.p
 
 **Run:** `python -m evaluation.official_bsp`. Allow the download to finish before recording this segment if network timing is unpredictable, and show the actual completed output.
 
-**Show:** The recognized startup lines from the pinned Raspberry Pi 4 and Pi 5 buildfiles. Show the late and early policy-push controls and their different results.
+**Show:** The recognized startup lines from the pinned Raspberry Pi 4 and Pi 5 buildfiles. Show the late and early policy-push controls, then the edited `random` launch and its original test policy.
 
-**Say:** “The evaluator checks pinned QNX SDP 8.0 board-support sources. On a local copy of the Pi 4 source, inserting the same policy push after the first recognized service triggers a finding. Moving it before the service clears the finding.”
+**Say:** “The evaluator checks pinned QNX SDP 8.0 board-support sources. Moving an inserted policy push changes the finding on a local copy of the Pi 4 source. A final control edits the Pi 4 random launch and checks its two citations in our test policy.”
 
 ## 2:15–2:30 — Reproduce the workflow
 

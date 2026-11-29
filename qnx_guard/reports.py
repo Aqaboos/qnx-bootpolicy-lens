@@ -8,7 +8,7 @@ import unicodedata
 from pathlib import PurePosixPath, PureWindowsPath
 from urllib.parse import quote
 
-from .model import ScanResult
+from .model import ScanResult, SourceEvidence
 from .sdk import PolicyVerification
 
 
@@ -44,6 +44,28 @@ def render_text(result: ScanResult, *, verification: PolicyVerification | None =
             lines.append(terminal_safe(
                 f"  {event.order}. {event.file}:{event.line} [{event.event}] {event.command}"
             ))
+    if result.startup_policy_bindings:
+        lines.extend(["", "Startup policy bindings in supplied text:"])
+        for binding in result.startup_policy_bindings:
+            launch = binding.launch
+            lines.append(terminal_safe(
+                f"  {launch.file}:{launch.line} {binding.executable} "
+                f"[-T {binding.type_name}] {binding.policy_file}"
+            ))
+            if binding.declarations:
+                for source in binding.declarations:
+                    lines.append(terminal_safe(f"    {source.file}:{source.line} {source.text}"))
+            else:
+                lines.append("    No type declaration observed in this policy file.")
+            for rule in binding.path_rules:
+                source = rule.source
+                lines.append(terminal_safe(f"    {source.file}:{source.line} {source.text}"))
+                if attribute := rule.attribute:
+                    lines.append(terminal_safe(
+                        f"      Via {attribute.file}:{attribute.line} {attribute.text}"
+                    ))
+            if not binding.path_rules:
+                lines.append("    No matching path rule observed in this policy file.")
     if result.scope_notes:
         lines.extend(["", "Scope notes:"])
         lines.extend(f"  - {terminal_safe(note)}" for note in result.scope_notes)
@@ -60,9 +82,22 @@ def _artifact_uri(source: str) -> str:
     return quote(windows_path.as_posix() if "\\" in source else source, safe="/")
 
 
+def _sarif_location(source: SourceEvidence) -> dict:
+    return {
+        "physicalLocation": {
+            "artifactLocation": {"uri": _artifact_uri(source.file)},
+            "region": {"startLine": max(1, source.line), "snippet": {"text": source.text}},
+        },
+    }
+
+
 def render_sarif(result: ScanResult, *, verification: PolicyVerification | None = None) -> str:
     rules_by_id = {}
     results = []
+    launches_by_rule: dict[SourceEvidence, dict[SourceEvidence, str]] = {}
+    for binding in result.startup_policy_bindings:
+        for rule in binding.path_rules:
+            launches_by_rule.setdefault(rule.source, {})[binding.launch] = binding.type_name
     for finding in result.findings:
         rules_by_id.setdefault(
             finding.rule_id,
@@ -76,22 +111,23 @@ def render_sarif(result: ScanResult, *, verification: PolicyVerification | None 
         level = {"high": "error", "medium": "warning", "low": "note", "info": "note"}.get(
             finding.severity.lower(), "note"
         )
-        uri = _artifact_uri(finding.file)
-        results.append(
-            {
-                "ruleId": finding.rule_id,
-                "level": level,
-                "message": {"text": f"{finding.explanation} Remediation: {finding.remediation}"},
-                "locations": [
-                    {
-                        "physicalLocation": {
-                            "artifactLocation": {"uri": uri},
-                            "region": {"startLine": max(1, finding.line), "snippet": {"text": finding.evidence}},
-                        }
-                    }
-                ],
-            }
-        )
+        source = SourceEvidence(finding.file, finding.line, finding.evidence)
+        item = {
+            "ruleId": finding.rule_id,
+            "level": level,
+            "message": {"text": f"{finding.explanation} Remediation: {finding.remediation}"},
+            "locations": [_sarif_location(source)],
+        }
+        if launches := launches_by_rule.get(source):
+            item["relatedLocations"] = [
+                {
+                    "id": index,
+                    **_sarif_location(launch),
+                    "message": {"text": f"Startup command names policy type {type_name} in supplied text."},
+                }
+                for index, (launch, type_name) in enumerate(launches.items(), start=1)
+            ]
+        results.append(item)
     document = {
         "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
         "version": "2.1.0",
@@ -106,6 +142,41 @@ def render_sarif(result: ScanResult, *, verification: PolicyVerification | None 
     if verification is not None:
         document["runs"][0]["properties"]["policyVerification"] = verification.summary()
     return json.dumps(document, indent=2, ensure_ascii=False)
+
+
+def _html_policy_bindings(result: ScanResult) -> str:
+    if not result.startup_policy_bindings:
+        return ""
+
+    def citation(source: SourceEvidence) -> str:
+        return (
+            f"{html.escape(source.file)}:{source.line} "
+            f"<code>{html.escape(source.text)}</code>"
+        )
+
+    rows = []
+    for binding in result.startup_policy_bindings:
+        declarations = "<br>".join(citation(source) for source in binding.declarations)
+        rules = []
+        for rule in binding.path_rules:
+            evidence = citation(rule.source)
+            if rule.attribute is not None:
+                evidence += f"<br><small>Via {citation(rule.attribute)}</small>"
+            rules.append(f"<li>{evidence}</li>")
+        path_rules = f"<ul>{''.join(rules)}</ul>" if rules else "No matching path rule observed"
+        rows.append(
+            f"<tr><td>{citation(binding.launch)}</td>"
+            f"<td><code>{html.escape(binding.type_name)}</code><br>"
+            f"{html.escape(binding.policy_file)}</td>"
+            f"<td>{declarations or 'No declaration observed'}</td><td>{path_rules}</td></tr>"
+        )
+    return (
+        "<section><h2>Startup policy bindings</h2>"
+        "<p>Matches visible in the supplied buildfile and policy text.</p>"
+        "<table><thead><tr><th>Startup command</th><th>Type and policy</th>"
+        "<th>Declaration</th><th>Path rules</th></tr></thead>"
+        f"<tbody>{''.join(rows)}</tbody></table></section>"
+    )
 
 
 def render_html(result: ScanResult, *, verification: PolicyVerification | None = None) -> str:
@@ -155,5 +226,6 @@ code {{overflow-wrap:anywhere}} ul {{padding-left:22px}} @media(max-width:650px)
 {verification_section}
 <section><h2>Findings</h2>{''.join(finding_cards)}</section>
 <section><h2>Startup commands in source order</h2><table><thead><tr><th>#</th><th>Event</th><th>Source</th><th>Command</th></tr></thead><tbody>{timeline_rows}</tbody></table></section>
+{_html_policy_bindings(result)}
 <section><h2>Review scope</h2><ul>{note_items}</ul><p class="sub">Static findings come from supplied text. Optional secpolcompile verification checks policy validity on the host.</p></section>
 </main></body></html>"""

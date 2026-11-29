@@ -77,6 +77,34 @@ def check_controls(source: str) -> tuple[ScanResult, ScanResult]:
     return report, repaired
 
 
+def check_binding_control(source: str) -> ScanResult:
+    lines = source.splitlines()
+    if lines[22].strip() != "pipe" or lines[31].strip() != "random":
+        raise ValueError("Binding control insertion point or expected service changed")
+    lines[31] = lines[31].replace("random", "on -T random_t random")
+    lines.insert(22, "    secpolpush /proc/boot/secpol.bin")
+    report = scan([
+        InputFile("buildfile", "rpi4-typed-random-control.build", "\n".join(lines)),
+        InputFile("policy", "original-random-control.policy", (
+            "# Original policy excerpt for the host-only evaluation\n"
+            "type random_t;\n"
+            "allow_attach random_t /dev/random;\n"
+        )),
+    ])
+    if report.findings or len(report.startup_policy_bindings) != 1:
+        raise ValueError("Expected one explicit startup type binding on the typed-random control")
+    binding = report.startup_policy_bindings[0]
+    if (binding.launch.line, binding.executable, binding.type_name) != (33, "random", "random_t"):
+        raise ValueError("Unexpected startup evidence on the typed-random control")
+    if [(item.line, item.text) for item in binding.declarations] != [(2, "type random_t;")]:
+        raise ValueError("Expected the explicit type declaration on the typed-random control")
+    if [(item.source.line, item.source.text) for item in binding.path_rules] != [
+        (3, "allow_attach random_t /dev/random;"),
+    ]:
+        raise ValueError("Expected the scoped path rule on the typed-random control")
+    return report
+
+
 def main() -> None:
     for fixture in FIXTURES:
         source = fetch(fixture)
@@ -91,6 +119,8 @@ def main() -> None:
             print(render_text(late))
             print("Edited static control | the same policy push was placed before pipe at line 23")
             print(render_text(early))
+            print("Edited static control | QNX random service typed against an original test policy")
+            print(render_text(check_binding_control(source)))
 
 
 if __name__ == "__main__":

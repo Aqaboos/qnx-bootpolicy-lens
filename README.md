@@ -17,7 +17,7 @@ python -m qnx_guard --buildfile examples\review.build --policy examples\review.p
 python -m qnx_guard --buildfile examples\review.build --policy examples\review.policy --format sarif --out reports\review.sarif
 ```
 
-The repository also includes a [sample HTML report](docs/sample-review.html) and [sample SARIF report](docs/sample-review.sarif) generated from the original review inputs and the `mkqnximage --secpol=open` command above. They show the QNX-specific timeline and source-linked rule evidence without requiring a QNX license to inspect them.
+The repository also includes a [sample HTML report](docs/sample-review.html) and [sample SARIF report](docs/sample-review.sarif) generated from the original review inputs and the `mkqnximage --secpol=open` command above. They show the QNX startup timeline and link the broad path findings in `review.policy` to the `on -T logger_t` startup command in `review.build`.
 
 The first command intentionally returns exit code `1` because the sample has high findings. Add `--fail-on none` when you want to inspect the results without failing the command.
 
@@ -31,9 +31,15 @@ You can also pass the trusted executable with `--secpolcompile-exe`. The verific
 
 Exit code `1` means a finding met `--fail-on` (default: high) or the QNX compiler rejected the policy. Exit code `2` means a command or file error, or that requested compiler verification could not complete. Use `--profile development` when inspecting a generation image and `--fail-on none` for a report-only scan.
 
-JSON reports omit complete input file contents by default. Add `--include-source` only when you intend to share the full buildfile or policy text. Findings include evidence excerpts, and the startup timeline includes complete recognized command lines even when there are no findings. All report formats may contain file paths or command arguments; review them for secrets before sharing.
+JSON reports omit complete input file contents by default. Add `--include-source` only when you intend to share the full buildfile or policy text. Findings and startup policy bindings include evidence excerpts. The startup timeline includes complete recognized command lines even when no findings match. All report formats may contain file paths or command arguments, so review them for secrets before sharing.
 
 `pip install -e .` adds the `bootpolicy-lens` console command. No runtime packages are required beyond Python's standard library.
+
+## Trace a startup type to its policy rules
+
+Supply a buildfile and its intended source policy together. The text, HTML, and JSON reports cite each literal `on -T` command, the matching type declaration, and single-subject `allow_attach` and `allow_link` rules. Rules can name the type directly or name a declared attribute associated with that type. SARIF adds the launch as a related location when a matched rule also generates a finding. [QNX 8.0 `on -T` reference](https://qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.utilities/topic/o/on.html), [QNX 8.0 policy language](https://qnx.com/developers/docs/8.0/com.qnx.doc.security.system/topic/manual/secpol_language.html).
+
+Each supplied policy is reviewed independently in this section. A missing declaration or rule means it was not observed in that file. Split policy files and type-set subjects may require manual review. The association describes supplied text, and the report leaves image policy selection and runtime enforcement for separate verification.
 
 ## Reproduce the local checks
 
@@ -42,9 +48,9 @@ python -m unittest discover -s tests -q
 python -m evaluation.run --strict
 ```
 
-The current suite has 53 passing tests. The [synthetic evaluation](evaluation/README.md) has 43 scored original excerpts with 25 labeled rule occurrences. The scanner detected all 25 and emitted no unmatched rules on that corpus. Three uncertainty probes are excluded from those counts. These numbers describe results on the supplied excerpts. Validation with a licensed QNX SDP 8.0 compiler and a built or running image is pending.
+The current suite has 58 passing tests. The [synthetic evaluation](evaluation/README.md) has 43 scored original excerpts with 25 labeled rule occurrences. The scanner detected all 25 and emitted no unmatched rules on that corpus. Three uncertainty probes are excluded from those counts. These numbers describe results on the supplied excerpts. Validation with a licensed QNX SDP 8.0 compiler and a built or running image is pending.
 
-The [official BSP source evaluation](evaluation/OFFICIAL_BSP.md) downloads and verifies two pinned QNX SDP 8.0 Raspberry Pi buildfiles, then runs the host analyzer on their unmodified startup text. It reports 11 recognized events and zero findings for Pi 4, and six events and zero findings for Pi 5. In two explicitly edited Pi 4 text controls, a late policy push produces one source-linked high finding and an early policy push clears it. Run `python -m evaluation.official_bsp` to reproduce the static check. The [codelab](docs/codelab.md) walks through the review workflow.
+The [official BSP source evaluation](evaluation/OFFICIAL_BSP.md) downloads and verifies two pinned QNX SDP 8.0 Raspberry Pi buildfiles, then runs the host analyzer on their unmodified startup text. It reports 11 recognized events and zero findings for Pi 4, and six events and zero findings for Pi 5. Two edited Pi 4 text controls show how moving a policy push changes the startup-order finding. A third control labels the existing `random` launch with `random_t` and verifies the links to a declaration and `/dev/random` attachment rule in an original test policy. Run `python -m evaluation.official_bsp` to reproduce the static check. The [codelab](docs/codelab.md) walks through the review workflow.
 
 The [verification workflow](.github/workflows/verify.yml) runs the unit suite and synthetic corpus on Windows and Linux with Python 3.10 and 3.13, plus a separate pinned official BSP source replay. The BSP replay checks QNX-specific text analysis, not a QNX image build or runtime result.
 

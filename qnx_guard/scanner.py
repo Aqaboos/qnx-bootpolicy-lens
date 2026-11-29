@@ -11,7 +11,15 @@ from dataclasses import dataclass
 import re
 import shlex
 
-from .model import Finding, InputFile, ScanResult, TimelineEvent
+from .model import (
+    Finding,
+    InputFile,
+    PolicyPathRule,
+    ScanResult,
+    SourceEvidence,
+    StartupPolicyBinding,
+    TimelineEvent,
+)
 
 
 DOC_MKQNXIMAGE = (
@@ -128,8 +136,9 @@ def _policy_statements(text: str) -> list[tuple[int, str]]:
     return statements
 
 
-def _scan_policy(item: InputFile, findings: list[Finding]) -> None:
-    for line, statement in _policy_statements(item.text):
+def _scan_policy(item: InputFile, statements: list[tuple[int, str]],
+                 findings: list[Finding]) -> None:
+    for line, statement in statements:
         if re.fullmatch(
             r"type\s+default(?:\s*,[^;]+)?\s*;", statement,
             re.IGNORECASE,
@@ -218,6 +227,54 @@ def _scan_policy(item: InputFile, findings: list[Finding]) -> None:
                 "intended type transition, then compile and review the policy.",
                 DOC_POLICY,
             ))
+
+
+_POLICY_NAME = r"[A-Za-z_][A-Za-z0-9_]*"
+_TYPE_DECLARATION = re.compile(
+    rf"type\s+({_POLICY_NAME})((?:\s*,\s*{_POLICY_NAME})*)\s*;"
+)
+_ATTRIBUTE_DECLARATION = re.compile(rf"attribute\s+({_POLICY_NAME})\s*;")
+_PATH_RULE = re.compile(rf"(allow_attach|allow_link)\s+({_POLICY_NAME})\s+.+;")
+_LITERAL_TYPE = re.compile(_POLICY_NAME)
+
+
+def _startup_policy_bindings(
+    policy: InputFile, statements: list[tuple[int, str]], launches: list[_Command],
+) -> list[StartupPolicyBinding]:
+    attributes: dict[str, SourceEvidence] = {}
+    declarations: dict[str, list[SourceEvidence]] = {}
+    memberships: dict[str, dict[str, SourceEvidence]] = {}
+    path_rules: list[tuple[str, PolicyPathRule]] = []
+    for line, statement in statements:
+        source = SourceEvidence(policy.path, line, statement)
+        if match := _ATTRIBUTE_DECLARATION.fullmatch(statement):
+            attributes.setdefault(match[1], source)
+        elif match := _TYPE_DECLARATION.fullmatch(statement):
+            name, attribute_list = match.groups()
+            declarations.setdefault(name, []).append(source)
+            memberships.setdefault(name, {}).update(
+                (attribute, attributes[attribute])
+                for attribute in re.findall(_POLICY_NAME, attribute_list)
+                if attribute in attributes
+            )
+        elif match := _PATH_RULE.fullmatch(statement):
+            path_rules.append((match[2], PolicyPathRule(match[1], source)))
+
+    bindings = []
+    for launch in launches:
+        name = launch.on_type
+        if name is None or not _LITERAL_TYPE.fullmatch(name):
+            continue
+        member_of = memberships.get(name, {})
+        matching_rules = [
+            PolicyPathRule(rule.kind, rule.source, member_of.get(subject) if subject != name else None)
+            for subject, rule in path_rules if subject == name or subject in member_of
+        ]
+        bindings.append(StartupPolicyBinding(
+            SourceEvidence(launch.file, launch.line, launch.text),
+            launch.executable, name, policy.path, list(declarations.get(name, [])), matching_rules,
+        ))
+    return bindings
 
 
 def _logical_lines(text: str, *, first_line: int = 1) -> list[tuple[int, str]]:
@@ -568,7 +625,7 @@ def _is_service_or_detached(command: _Command) -> bool:
     )
 
 
-def _scan_buildfile(item: InputFile, production: bool, result: ScanResult) -> None:
+def _scan_buildfile(item: InputFile, production: bool, result: ScanResult) -> list[_Command]:
     blocks, external_script, duplicate_script_targets = _script_blocks(item, result.scope_notes)
     commands = [
         command
@@ -710,6 +767,10 @@ def _scan_buildfile(item: InputFile, production: bool, result: ScanResult) -> No
                 "process; verify the actual boot sequence.",
                 DOC_BOOT,
             ))
+    return [
+        command for command in commands
+        if command.on_type is not None and command.block not in ambiguous_blocks
+    ]
 
 
 def scan(inputs: list[InputFile], production: bool = True) -> ScanResult:
@@ -723,14 +784,31 @@ def scan(inputs: list[InputFile], production: bool = True) -> ScanResult:
         if item.kind not in ("mkqnximage", "buildfile", "policy"):
             raise ValueError(f"Unsupported input kind: {item.kind!r}")
     result = ScanResult(inputs=list(inputs))
+    launches: list[_Command] = []
+    policies: list[tuple[InputFile, list[tuple[int, str]]]] = []
     for item in inputs:
         if item.kind == "mkqnximage":
             _scan_mkqnximage(item, production, result.findings,
                              result.scope_notes)
         elif item.kind == "buildfile":
-            _scan_buildfile(item, production, result)
+            launches.extend(_scan_buildfile(item, production, result))
         else:
-            _scan_policy(item, result.findings)
+            statements = _policy_statements(item.text)
+            _scan_policy(item, statements, result.findings)
+            policies.append((item, statements))
+    if launches:
+        for policy, statements in policies:
+            result.startup_policy_bindings.extend(
+                _startup_policy_bindings(policy, statements, launches)
+            )
+    if result.startup_policy_bindings:
+        result.scope_notes.append(
+            "Startup policy bindings compare literal on -T launches with each "
+            "supplied policy independently. They show explicit declarations and "
+            "single-subject allow_attach and allow_link rules, including "
+            "previously declared attributes named on a type declaration. "
+            "Policy selection and effective permissions require separate verification."
+        )
     result.scope_notes.append(
         "Static review of supplied text only: configuration files, saved "
         "mkqnximage options, buildfile includes, external scripts, branches, "

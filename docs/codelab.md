@@ -32,6 +32,8 @@ Copy `examples/review.policy` to another scratch file. Remove `allow_attach logg
 
 Give each long-lived service a dedicated type. This is a design exercise: BootPolicy Lens cannot decide the correct capabilities for your system. Compare the shape of your result with `examples/secure.policy`.
 
+In the baseline report, find **Startup policy bindings in supplied text**. The `slogger2` command at line 4 of `review.build` names `logger_t`. Follow it to the declaration at line 3 of `review.policy` and the two path rules at lines 4 and 5. This tells you which visible startup command names the type whose broad rules you are reviewing.
+
 ## 4. Generate an inspectable report
 
 ```powershell
@@ -51,7 +53,7 @@ python -m evaluation.official_bsp
 
 It downloads pinned public QNX SDP 8.0 Raspberry Pi 4 and Pi 5 buildfiles, checks their SHA-256 values, then runs the same scanner and text renderer as the CLI. The unmodified inputs yield 11 and 6 recognized startup events and **zero findings**. Inspect the source-linked `pipe`, `mqueue`, and device-service lines in the output. [Pinned inputs and licenses](../evaluation/OFFICIAL_BSP.md).
 
-Compare the two **edited text controls**. The scanner reports `QNX-BOOT-PUSH-AFTER-SERVICE` with both source lines when the inserted policy push comes after `pipe`. When the same push is placed before `pipe`, the warning clears. Both edits exist only in the local evaluation, which exercises static source analysis. [Evaluation details](../evaluation/OFFICIAL_BSP.md).
+Compare the first two **edited text controls**. The scanner reports `QNX-BOOT-PUSH-AFTER-SERVICE` with both source lines when the inserted policy push comes after `pipe`. When the same push is placed before `pipe`, the warning clears. The third control edits the Pi 4 `random` launch to use `random_t`. Follow its source line to the test policy's declaration and `/dev/random` rule. The edits and test policy exist only in the local evaluation. [Evaluation details](../evaluation/OFFICIAL_BSP.md).
 
 ## 6. Apply it to a real QNX image project
 
