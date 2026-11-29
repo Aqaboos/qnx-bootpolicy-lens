@@ -160,19 +160,23 @@ def _scan_policy(item: InputFile, statements: list[tuple[int, str]],
             if path_rule else []
         )
         if path_rule and path_rule["kind"].lower() == "allow_attach":
-            root_path = next(
-                (root for path in paths if (root := _ROOT_ATTACHMENT.fullmatch(path))), None,
-            )
-            if root_path:
-                ftype = root_path.group("ftype")
-                name = ftype.removesuffix(":") if ftype else ""
+            root_file_types = [
+                (root["ftype"] or "").removesuffix(":")
+                for path in paths if (root := _ROOT_ATTACHMENT.fullmatch(path))
+            ]
+            if root_file_types:
+                broad_file_types = [
+                    name for name in root_file_types
+                    if not name or name == "*" or name.endswith("+")
+                ]
+                name = (broad_file_types or root_file_types)[0]
                 scope = (f"for regular opens and the {name[:-1]} file type"
                          if name.endswith("+") else
                          f"for the specified file type {name}" if name and name != "*" else
                          "for all file types" if name == "*" else "")
                 findings.append(Finding(
                     "QNX-POL-ATTACH-ROOT-RECURSIVE",
-                    "medium" if name and name != "*" and not name.endswith("+") else "high",
+                    "high" if broad_file_types else "medium",
                     item.path, line,
                     statement,
                     "This rule permits attachment at any path below /"

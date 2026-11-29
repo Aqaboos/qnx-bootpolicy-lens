@@ -14,6 +14,29 @@ from qnx_guard.reports import render_sarif, render_text
 
 
 class OutputSafetyTests(unittest.TestCase):
+    def test_cli_root_attachment_severity_uses_broadest_scope_in_each_order(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            source = Path(temp_dir) / "review.policy"
+            for other_path, severity, expected_status in (
+                ("/...", "high", 1),
+                ('mount+:"/..."', "high", 1),
+                ("*/...", "high", 1),
+                ("socket:/...", "medium", 0),
+            ):
+                for paths in (("mount:/...", other_path), (other_path, "mount:/...")):
+                    with self.subTest(paths=paths):
+                        source.write_text(
+                            "allow_attach random_t { " + " ".join(paths) + " };\n",
+                            encoding="utf-8",
+                        )
+                        with contextlib.redirect_stdout(io.StringIO()) as stdout:
+                            status = main(["--policy", str(source), "--format", "json"])
+                        self.assertEqual(expected_status, status)
+                        findings = json.loads(stdout.getvalue())["findings"]
+                        root, = [finding for finding in findings
+                                 if finding["rule_id"] == "QNX-POL-ATTACH-ROOT-RECURSIVE"]
+                        self.assertEqual(severity, root["severity"])
+
     def test_cli_withholds_permission_findings_for_malformed_or_quoted_substrings(self):
         policy = (
             "type random_t;\n"
