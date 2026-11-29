@@ -1,0 +1,5 @@
+# Original policy excerpt containing deliberately broad grants.
+type default;
+type logger_t;
+allow_attach logger_t /...;
+allow_link logger_t /usr/lib/ldqnx-64.so.2;

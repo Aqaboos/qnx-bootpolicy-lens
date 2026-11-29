@@ -1,0 +1,8 @@
+# Original, compact QNX OS 8.0 startup excerpt with deliberate review cases.
+# It is input for the host auditor, not a bootable IFS by itself.
+[+script] startup-script = {
+    on -T logger_t slogger2
+    secpolpush /proc/boot/secpol.bin
+    secpolgenerate -u
+    on -ad -T default random
+}

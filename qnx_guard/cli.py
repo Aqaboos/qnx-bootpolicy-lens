@@ -1,0 +1,134 @@
+"""Command-line entry point for BootPolicy Lens."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+from typing import TextIO
+
+from .model import InputFile
+from .reports import render_html, render_sarif, render_text, terminal_safe
+from .scanner import scan
+from .sdk import verify_policy
+
+
+def parser() -> argparse.ArgumentParser:
+    result = argparse.ArgumentParser(
+        prog="bootpolicy-lens",
+        description="Review QNX OS 8.0 deployment inputs on a host computer.",
+    )
+    result.add_argument("--buildfile", action="append", type=Path, default=[], help="mkifs buildfile (repeatable)")
+    result.add_argument("--policy", action="append", type=Path, default=[], help="text security policy (repeatable)")
+    result.add_argument("--verify-policy", action="store_true", help="check supplied policy text with QNX SDP secpolcompile")
+    result.add_argument("--secpolcompile-exe", type=Path, help="trusted secpolcompile executable to use with --verify-policy")
+    command = result.add_mutually_exclusive_group()
+    command.add_argument("--mkqnximage-cmd", help="mkqnximage invocation to inspect")
+    command.add_argument("--mkqnximage-command-file", type=Path, help="file containing a mkqnximage invocation")
+    result.add_argument("--profile", choices=["production", "development"], default="production")
+    result.add_argument("--format", choices=["text", "json", "sarif", "html"], default="text")
+    result.add_argument("--include-source", action="store_true", help="include full input text in JSON (findings always include evidence excerpts)")
+    result.add_argument("--out", type=Path, help="write report to a file instead of standard output")
+    result.add_argument(
+        "--fail-on",
+        choices=["none", "high", "medium", "low"],
+        default="high",
+        help="return exit code 1 when a finding reaches this level (default: high)",
+    )
+    return result
+
+
+def _read(path: Path) -> str:
+    return path.read_text(encoding="utf-8-sig", errors="replace")
+
+
+def _print_report(value: str, stream: TextIO, *, json_format: bool = False) -> None:
+    encoding = stream.encoding
+    if encoding:
+        try:
+            value.encode(encoding)
+        except UnicodeEncodeError:
+            if json_format:
+                value = json.dumps(json.loads(value), indent=2, ensure_ascii=True)
+            else:
+                value = value.encode(encoding, errors="backslashreplace").decode(encoding)
+    print(value, file=stream)
+
+
+def main(argv: list[str] | None = None) -> int:
+    argument_parser = parser()
+    args = argument_parser.parse_args(argv)
+    if args.include_source and args.format != "json":
+        argument_parser.error("--include-source requires --format json")
+    if args.verify_policy and not args.policy:
+        argument_parser.error("--verify-policy requires at least one --policy")
+    if args.secpolcompile_exe and not args.verify_policy:
+        argument_parser.error("--secpolcompile-exe requires --verify-policy")
+    inputs: list[InputFile] = []
+    try:
+        for path in args.buildfile:
+            inputs.append(InputFile(kind="buildfile", path=str(path), text=_read(path)))
+        for path in args.policy:
+            inputs.append(InputFile(kind="policy", path=str(path), text=_read(path)))
+        if args.mkqnximage_cmd:
+            inputs.append(InputFile(kind="mkqnximage", path="<command>", text=args.mkqnximage_cmd))
+        elif args.mkqnximage_command_file:
+            path = args.mkqnximage_command_file
+            inputs.append(InputFile(kind="mkqnximage", path=str(path), text=_read(path)))
+    except OSError as exc:
+        _print_report(terminal_safe(f"bootpolicy-lens: {exc}"), sys.stderr)
+        return 2
+
+    if not inputs:
+        argument_parser.error("supply at least one --buildfile, --policy, or mkqnximage command")
+
+    result = scan(inputs, production=args.profile == "production")
+    verification = verify_policy(args.policy, executable=args.secpolcompile_exe) if args.verify_policy else None
+    if args.format == "json":
+        document = result.to_dict()
+        if not args.include_source:
+            for source in document["inputs"]:
+                source.pop("text", None)
+        if verification is not None:
+            document["policy_verification"] = verification.summary()
+        rendered = json.dumps(document, indent=2, ensure_ascii=False)
+    elif args.format == "sarif":
+        rendered = render_sarif(result, verification=verification)
+    elif args.format == "html":
+        rendered = render_html(result, verification=verification)
+    else:
+        rendered = render_text(result, verification=verification)
+
+    if args.out:
+        try:
+            input_paths = [*args.buildfile, *args.policy]
+            if args.mkqnximage_command_file is not None:
+                input_paths.append(args.mkqnximage_command_file)
+            if args.secpolcompile_exe is not None and args.secpolcompile_exe.exists():
+                input_paths.append(args.secpolcompile_exe)
+            if args.out.exists() and any(args.out.samefile(path) for path in input_paths):
+                _print_report(terminal_safe(
+                    f"bootpolicy-lens: report output would overwrite an input file: {args.out}"
+                ), sys.stderr)
+                return 2
+            args.out.parent.mkdir(parents=True, exist_ok=True)
+            args.out.write_text(rendered + "\n", encoding="utf-8")
+        except OSError as exc:
+            _print_report(terminal_safe(f"bootpolicy-lens: {exc}"), sys.stderr)
+            return 2
+    else:
+        _print_report(rendered, sys.stdout, json_format=args.format in {"json", "sarif"})
+
+    if verification is not None:
+        if verification.status == "rejected":
+            return 1
+        if verification.status != "accepted":
+            return 2
+
+    if args.fail_on != "none":
+        rank = {"high": 3, "medium": 2, "low": 1, "info": 0}
+        cutoff = rank[args.fail_on]
+        if any(rank.get(finding.severity.lower(), 0) >= cutoff for finding in result.findings):
+            return 1
+    return 0

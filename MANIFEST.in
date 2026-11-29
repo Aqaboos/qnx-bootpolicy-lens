@@ -1,0 +1,6 @@
+include .gitignore
+include .github/workflows/ci.yml
+recursive-include docs *.md *.html *.sarif
+recursive-include evaluation *.md *.py
+recursive-include examples *.build *.policy
+recursive-include tests *.py

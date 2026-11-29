@@ -1,0 +1,71 @@
+# BootPolicy Lens
+
+BootPolicy Lens is a host-side review tool for QNX OS 8.0 image deployment inputs. It reads `mkqnximage` command lines, `mkifs` buildfile excerpts, and text security policies, then gives source-line findings and a startup timeline. It runs on Windows with Python 3.10+ and does not need target hardware.
+
+This project is in active development. The included examples are original, small excerpts designed to exercise the parser. They are **not bootable images** and do not include QNX SDK files.
+
+## Why this exists
+
+QNX's security policy guide explains that a deployed policy is compiled into the image and applied with `secpolpush`. The same guide warns that policy generation modes can leave processes unconstrained. Buildfile and policy details are often reviewed in separate places; this tool joins the evidence into one report while preserving the limits of static analysis.
+
+## Run on Windows
+
+```powershell
+# From the BootPolicy Lens repository root
+python -m qnx_guard --buildfile examples\review.build --policy examples\review.policy --mkqnximage-cmd 'mkqnximage --secpol=open --policy=review.policy'
+python -m qnx_guard --buildfile examples\review.build --policy examples\review.policy --format html --out reports\review.html
+python -m qnx_guard --buildfile examples\review.build --policy examples\review.policy --format sarif --out reports\review.sarif
+```
+
+The repository also includes a [sample HTML report](docs/sample-review.html) and [sample SARIF report](docs/sample-review.sarif) generated from the original review inputs and the `mkqnximage --secpol=open` command above. They show the QNX-specific timeline and source-linked rule evidence without requiring a QNX license to inspect them.
+
+The first command intentionally returns exit code `1` because the sample has high findings. Add `--fail-on none` when you want to inspect the results without failing the command.
+
+If a licensed QNX SDP 8.0 installation provides `secpolcompile` on `PATH`, you can ask the tool to check the supplied policy text with the QNX compiler:
+
+```powershell
+python -m qnx_guard --policy examples\secure.policy --verify-policy --format text
+```
+
+You can also pass the trusted executable with `--secpolcompile-exe`. The verification is optional. The report distinguishes compiler acceptance, rejection, license errors, and a missing or failed compiler; it does not claim the image builds or boots. Compiler diagnostics are not copied into reports.
+
+Exit code `1` means a finding met `--fail-on` (default: high) or the QNX compiler rejected the policy. Exit code `2` means a command or file error, or that requested compiler verification could not complete. Use `--profile development` when inspecting a generation image and `--fail-on none` for a report-only scan.
+
+JSON reports omit complete input file contents by default. Add `--include-source` only when you intend to share the full buildfile or policy text; finding evidence excerpts are always included and should also be reviewed for secrets before sharing.
+
+`pip install -e .` adds the `bootpolicy-lens` console command. No runtime packages are required beyond Python's standard library.
+
+## Reproduce the local checks
+
+```powershell
+python -m unittest discover -s tests -q
+python -m evaluation.run --strict
+```
+
+The current suite has 49 passing tests. The [synthetic evaluation](evaluation/README.md) has 43 scored original excerpts with 25 labeled rule occurrences. The scanner detected all 25 and emitted no unmatched rules on that corpus. Three uncertainty probes are excluded from those counts. These numbers describe results on the supplied excerpts. Validation with a licensed QNX SDP 8.0 compiler and a built or running image is pending.
+
+The [official BSP source evaluation](evaluation/OFFICIAL_BSP.md) downloads and verifies two pinned QNX SDP 8.0 Raspberry Pi buildfiles, then runs the host analyzer on their unmodified startup text. It reports 11 recognized events and zero findings for Pi 4, and six events and zero findings for Pi 5. In two explicitly edited Pi 4 text controls, a late policy push produces one source-linked high finding and an early policy push clears it. Run `python -m evaluation.official_bsp` to reproduce the static check. The [codelab](docs/codelab.md) walks through the review workflow.
+
+## Supported target and toolchain
+
+- **Host platform:** Windows (also runs on Linux or macOS).
+- **QNX target:** QNX OS 8.0 image buildfiles and text security policies. The host tool itself does not run in QNX or claim to build an IFS.
+- **Toolchain:** Python 3.10+. For an authoritative QNX grammar/build check, use the optional QNX SDP 8.0 `secpolcompile`, `mkifs`, and `dumpifs` tools under a valid QNX license. The included excerpts are purposefully not complete IFS buildfiles.
+
+When using `mkqnximage` in a fresh output directory, choose a supported `--type` for your actual target and pass the exact command or recorded command file to BootPolicy Lens. The one-line commands above are scanner inputs only; they are not complete image build instructions.
+
+## Limits
+
+The analyzer only reasons about the supplied text. It cannot prove that a boot image was built, a policy was loaded at runtime, or a path grant is exploitable. External scripts, unresolved buildfile includes, macros, and application-defined type transitions require manual review. It should not replace QNX's `secpolcompile`, `mkifs`, or runtime inspection. A policy containing only `mount_point` rules is a documented exception that does not require `secpolpush`.
+
+## Documentation used for rules
+
+- [QNX OS 8.0 security policy language](https://qnx.com/developers/docs/8.0/com.qnx.doc.security.system/topic/manual/secpol_language.html)
+- [Implementing security policies](https://qnx.com/developers/docs/8.0/com.qnx.doc.security.system/topic/manual/using_security_policies.html)
+- [mkqnximage security policy modes](https://qnx.com/developers/docs/8.0/com.qnx.doc.security.system/topic/manual/mkqnximage_secpol.html)
+- [mkifs buildfile syntax](https://qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.utilities/topic/m/mkifs.html)
+- [secpolgenerate](https://qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.utilities/topic/s/secpolgenerate.html)
+- [secpolpush](https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.utilities/topic/s/secpolpush.html)
+- [on](https://qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.utilities/topic/o/on.html)
+
+BootPolicy Lens is independent community software and is not endorsed by QNX or BlackBerry.

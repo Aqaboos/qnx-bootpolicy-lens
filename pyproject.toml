@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "bootpolicy-lens"
+version = "0.1.0"
+description = "A host-side deployment review tool for QNX OS 8.0 image and security-policy inputs"
+requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Abdullah Saeed Alqaboos" }]
+readme = "README.md"
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "Operating System :: Microsoft :: Windows",
+  "Operating System :: POSIX :: Linux",
+]
+
+[project.scripts]
+bootpolicy-lens = "qnx_guard.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["qnx_guard*"]

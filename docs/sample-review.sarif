@@ -1,0 +1,263 @@
+{
+  "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "BootPolicy Lens",
+          "informationUri": "https://qnx.devpost.com/",
+          "rules": [
+            {
+              "id": "QNX-BOOT-PUSH-AFTER-SERVICE",
+              "name": "QNX-BOOT-PUSH-AFTER-SERVICE",
+              "shortDescription": {
+                "text": "The visible inline scripts start a known service or a background process (marked by &, on -d, or on -t) before the first secpolpush. QNX says policy enforcement begins at secpolpush and resource managers should start after it."
+              },
+              "helpUri": "https://qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.utilities/topic/s/secpolpush.html"
+            },
+            {
+              "id": "QNX-BOOT-GENERATOR-IN-DEPLOYMENT",
+              "name": "QNX-BOOT-GENERATOR-IN-DEPLOYMENT",
+              "shortDescription": {
+                "text": "This visible startup invokes secpolgenerate with -u or -t, which QNX says not to use on a secure system. The target's effective policy was not observed."
+              },
+              "helpUri": "https://qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.utilities/topic/s/secpolgenerate.html"
+            },
+            {
+              "id": "QNX-BOOT-DEFAULT-TYPE",
+              "name": "QNX-BOOT-DEFAULT-TYPE",
+              "shortDescription": {
+                "text": "This startup command explicitly assigns the reserved default security type (ID 0) to a process. QNX strongly recommends against using default as a process type."
+              },
+              "helpUri": "https://qnx.com/developers/docs/8.0/com.qnx.doc.security.system/topic/manual/secpol_language.html"
+            },
+            {
+              "id": "QNX-BOOT-ASLR-DISABLED",
+              "name": "QNX-BOOT-ASLR-DISABLED",
+              "shortDescription": {
+                "text": "The on -ad option disables address space layout randomization for the launched process."
+              },
+              "helpUri": "https://qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.utilities/topic/o/on.html"
+            },
+            {
+              "id": "QNX-POL-DEFAULT-DECL",
+              "name": "QNX-POL-DEFAULT-DECL",
+              "shortDescription": {
+                "text": "The reserved default type has ID 0. QNX strongly recommends against using it for a process. Its declaration alone does not prove that any process runs with this type."
+              },
+              "helpUri": "https://qnx.com/developers/docs/8.0/com.qnx.doc.security.system/topic/manual/secpol_language.html"
+            },
+            {
+              "id": "QNX-POL-ATTACH-ROOT-RECURSIVE",
+              "name": "QNX-POL-ATTACH-ROOT-RECURSIVE",
+              "shortDescription": {
+                "text": "This rule permits attachment at any path below /. QNX documents /... as an all-path attachment pattern; the effective exposure depends on the source type, file type and target."
+              },
+              "helpUri": "https://qnx.com/developers/docs/8.0/com.qnx.doc.security.system/topic/manual/secpol_language.html"
+            },
+            {
+              "id": "QNX-POL-LINK-LOADER",
+              "name": "QNX-POL-LINK-LOADER",
+              "shortDescription": {
+                "text": "QNX uses this path as an example of a rule that lets the source type replace the dynamic linker with another target."
+              },
+              "helpUri": "https://qnx.com/developers/docs/8.0/com.qnx.doc.security.system/topic/manual/secpol_language.html"
+            },
+            {
+              "id": "QNX-IMG-SECPOL-OPEN",
+              "name": "QNX-IMG-SECPOL-OPEN",
+              "shortDescription": {
+                "text": "QNX documents --secpol=open as a policy-generation mode where processes are unconstrained by default. This command is marked for deployment review; the generated target was not inspected."
+              },
+              "helpUri": "https://qnx.com/developers/docs/8.0/com.qnx.doc.security.system/topic/manual/mkqnximage_secpol.html"
+            }
+          ]
+        }
+      },
+      "results": [
+        {
+          "ruleId": "QNX-BOOT-PUSH-AFTER-SERVICE",
+          "level": "error",
+          "message": {
+            "text": "The visible inline scripts start a known service or a background process (marked by &, on -d, or on -t) before the first secpolpush. QNX says policy enforcement begins at secpolpush and resource managers should start after it. Remediation: Push the compiled policy before starting this process; verify the actual boot sequence."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "examples/review.build"
+                },
+                "region": {
+                  "startLine": 4,
+                  "snippet": {
+                    "text": "4: on -T logger_t slogger2  |  5: secpolpush /proc/boot/secpol.bin"
+                  }
+                }
+              }
+            }
+          ]
+        },
+        {
+          "ruleId": "QNX-BOOT-GENERATOR-IN-DEPLOYMENT",
+          "level": "error",
+          "message": {
+            "text": "This visible startup invokes secpolgenerate with -u or -t, which QNX says not to use on a secure system. The target's effective policy was not observed. Remediation: For policy generation, remove the invocation from the deployment startup. If monitoring is intended, start secpolgenerate after secpolpush without -u or -t, with its own type and policy rules."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "examples/review.build"
+                },
+                "region": {
+                  "startLine": 6,
+                  "snippet": {
+                    "text": "secpolgenerate -u"
+                  }
+                }
+              }
+            }
+          ]
+        },
+        {
+          "ruleId": "QNX-BOOT-DEFAULT-TYPE",
+          "level": "error",
+          "message": {
+            "text": "This startup command explicitly assigns the reserved default security type (ID 0) to a process. QNX strongly recommends against using default as a process type. Remediation: Assign a dedicated declared security type to this process."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "examples/review.build"
+                },
+                "region": {
+                  "startLine": 7,
+                  "snippet": {
+                    "text": "on -ad -T default random"
+                  }
+                }
+              }
+            }
+          ]
+        },
+        {
+          "ruleId": "QNX-BOOT-ASLR-DISABLED",
+          "level": "warning",
+          "message": {
+            "text": "The on -ad option disables address space layout randomization for the launched process. Remediation: Remove -ad unless disabling ASLR is a documented requirement for this process."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "examples/review.build"
+                },
+                "region": {
+                  "startLine": 7,
+                  "snippet": {
+                    "text": "on -ad -T default random"
+                  }
+                }
+              }
+            }
+          ]
+        },
+        {
+          "ruleId": "QNX-POL-DEFAULT-DECL",
+          "level": "note",
+          "message": {
+            "text": "The reserved default type has ID 0. QNX strongly recommends against using it for a process. Its declaration alone does not prove that any process runs with this type. Remediation: Review references to default; give each long-lived process an explicit, dedicated type. Keep this declaration only if needed."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "examples/review.policy"
+                },
+                "region": {
+                  "startLine": 2,
+                  "snippet": {
+                    "text": "type default;"
+                  }
+                }
+              }
+            }
+          ]
+        },
+        {
+          "ruleId": "QNX-POL-ATTACH-ROOT-RECURSIVE",
+          "level": "error",
+          "message": {
+            "text": "This rule permits attachment at any path below /. QNX documents /... as an all-path attachment pattern; the effective exposure depends on the source type, file type and target. Remediation: Replace /... with the paths this resource manager needs, retaining a file-type prefix only where required."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "examples/review.policy"
+                },
+                "region": {
+                  "startLine": 4,
+                  "snippet": {
+                    "text": "allow_attach logger_t /...;"
+                  }
+                }
+              }
+            }
+          ]
+        },
+        {
+          "ruleId": "QNX-POL-LINK-LOADER",
+          "level": "error",
+          "message": {
+            "text": "QNX uses this path as an example of a rule that lets the source type replace the dynamic linker with another target. Remediation: Remove this link permission unless the linker replacement is an intentional, reviewed part of the boot design."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "examples/review.policy"
+                },
+                "region": {
+                  "startLine": 5,
+                  "snippet": {
+                    "text": "allow_link logger_t /usr/lib/ldqnx-64.so.2;"
+                  }
+                }
+              }
+            }
+          ]
+        },
+        {
+          "ruleId": "QNX-IMG-SECPOL-OPEN",
+          "level": "error",
+          "message": {
+            "text": "QNX documents --secpol=open as a policy-generation mode where processes are unconstrained by default. This command is marked for deployment review; the generated target was not inspected. Remediation: Build the deployment image with --secpol=secure and a reviewed compiled policy; verify the effective mkqnximage options."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "%3Ccommand%3E"
+                },
+                "region": {
+                  "startLine": 1,
+                  "snippet": {
+                    "text": "mkqnximage --secpol=open --policy=review.policy"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "properties": {
+        "scopeNotes": [
+          "Static review of supplied text only: configuration files, saved mkqnximage options, buildfile includes, external scripts, branches, compiled policy and target behavior are not resolved. A clean result does not prove that the deployed system is secure."
+        ]
+      }
+    }
+  ]
+}

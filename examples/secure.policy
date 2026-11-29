@@ -1,0 +1,5 @@
+# Original, compact security policy excerpt for parser demonstration.
+type random_t;
+type logger_t;
+allow_attach random_t /dev/random;
+allow random_t logger_t:channel connect;

@@ -1,0 +1,7 @@
+# Original, compact QNX OS 8.0 startup excerpt for parser demonstration.
+# The service commands below are illustrative; this is not a complete IFS.
+[+script] startup-script = {
+    secpolpush /proc/boot/secpol.bin
+    on -T random_t -u 21:21 random
+    on -T logger_t -u 22:22 slogger2
+}
