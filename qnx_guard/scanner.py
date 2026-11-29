@@ -212,7 +212,8 @@ def _scan_policy(item: InputFile, statements: list[tuple[int, str]],
                 ))
             else:
                 broad_path = next(
-                    (path for path in paths if path in {"/...", "/usr/lib/*", "/usr/lib/..."}), None,
+                    (path for path in paths if _policy_path_pattern_covers(
+                        path, "/usr/lib/ldqnx-64.so.2")), None,
                 )
                 if broad_path:
                     findings.append(Finding(
@@ -262,6 +263,21 @@ _PATH_RULE = re.compile(
 _PATH_TOKEN_PATTERN = re.compile(_PATH_TOKEN)
 _ROOT_ATTACHMENT = re.compile(r"(?P<ftype>\*|[A-Za-z_]\w*\+?:)?/\.\.\.")
 _LITERAL_TYPE = re.compile(_POLICY_NAME)
+
+
+def _policy_path_pattern_covers(pattern: str, path: str) -> bool:
+    """Match documented whole-name * and trailing ... policy path wildcards."""
+    if not pattern.startswith("/") or not path.startswith("/"):
+        return False
+    parts, target = pattern.split("/"), path.split("/")
+    recursive = parts[-1] == "..."
+    prefix = parts[:-1] if recursive else parts
+    if recursive and len(target) <= len(prefix):
+        return False
+    if not recursive and len(target) != len(prefix):
+        return False
+    return all(source == actual or (source == "*" and bool(actual))
+               for source, actual in zip(prefix, target))
 
 
 def _match_path_rule(statement: str) -> re.Match[str] | None:

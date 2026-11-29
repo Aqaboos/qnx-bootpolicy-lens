@@ -160,6 +160,23 @@ class AttachmentSyntaxTests(unittest.TestCase):
         self.assertIn("/...", result.findings[0].explanation)
         self.assertIn("/usr/lib/*", result.findings[1].explanation)
 
+    def test_link_wildcard_in_parent_component_covers_loader(self):
+        source = (
+            "allow_link app_t /usr/*/ldqnx-64.so.2;\n"
+            "allow_link app_t /usr/...;\n"
+            "allow_link app_t /usr/*/other;\n"
+            "allow_link app_t /usr/lib64/*;\n"
+        )
+        result = scan([InputFile("policy", "test.policy", source)])
+        self.assertEqual(
+            [(finding.line, finding.rule_id) for finding in result.findings],
+            [
+                (1, "QNX-POL-LINK-LOADER-WILDCARD"),
+                (2, "QNX-POL-LINK-LOADER-WILDCARD"),
+            ],
+        )
+        self.assertIn("/usr/*/ldqnx-64.so.2", result.findings[0].explanation)
+
     def test_mount_plus_root_scope_includes_regular_opens(self):
         result = scan([InputFile("policy", "test.policy",
                                  "allow_attach svc_t mount+:/...;\n")])
