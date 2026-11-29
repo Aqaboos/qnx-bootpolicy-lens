@@ -154,10 +154,14 @@ def _scan_policy(item: InputFile, statements: list[tuple[int, str]],
                 DOC_POLICY,
             ))
 
-        if re.match(r"allow_attach\b", statement, re.IGNORECASE):
-            root_path = re.search(
-                r"(?:^|(?<=[\s{]))(?P<ftype>\*|[A-Za-z_]\w*\+?:)?"
-                r"/\.\.\.(?=\s|[};])", statement,
+        path_rule = _match_path_rule(statement)
+        paths = (
+            [_unquote_policy_path(token) for token in _PATH_TOKEN_PATTERN.findall(path_rule["paths"])]
+            if path_rule else []
+        )
+        if path_rule and path_rule["kind"].lower() == "allow_attach":
+            root_path = next(
+                (root for path in paths if (root := _ROOT_ATTACHMENT.fullmatch(path))), None,
             )
             if root_path:
                 ftype = root_path.group("ftype")
@@ -179,7 +183,7 @@ def _scan_policy(item: InputFile, statements: list[tuple[int, str]],
                     "retaining a file-type prefix only where required.",
                     DOC_POLICY,
                 ))
-            if re.search(r"(?:^|(?<=[\s{]))\*/[^\s};]*", statement):
+            if any(path.startswith("*/") for path in paths):
                 findings.append(Finding(
                     "QNX-POL-ATTACH-ANY-FTYPE", "medium", item.path, line,
                     statement,
@@ -192,8 +196,8 @@ def _scan_policy(item: InputFile, statements: list[tuple[int, str]],
                     DOC_POLICY,
                 ))
 
-        if re.match(r"allow_link\b", statement, re.IGNORECASE):
-            if re.search(r"(?<=[\s{])/usr/lib/ldqnx-64\.so\.2(?=\s|[};])", statement):
+        if path_rule and path_rule["kind"].lower() == "allow_link":
+            if "/usr/lib/ldqnx-64.so.2" in paths:
                 findings.append(Finding(
                     "QNX-POL-LINK-LOADER", "high", item.path, line, statement,
                     "QNX uses this path as an example of a rule that lets the "
@@ -203,11 +207,13 @@ def _scan_policy(item: InputFile, statements: list[tuple[int, str]],
                     DOC_POLICY,
                 ))
             else:
-                broad_path = re.search(r"(?<=[\s{])(?:/\.\.\.|/usr/lib/\*|/usr/lib/\.\.\.)(?=\s|[};])", statement)
+                broad_path = next(
+                    (path for path in paths if path in {"/...", "/usr/lib/*", "/usr/lib/..."}), None,
+                )
                 if broad_path:
                     findings.append(Finding(
                         "QNX-POL-LINK-LOADER-WILDCARD", "medium", item.path, line, statement,
-                        f"The allow_link path pattern {broad_path.group()} covers "
+                        f"The allow_link path pattern {broad_path} covers "
                         "/usr/lib/ldqnx-64.so.2. Review whether the source type needs "
                         "link permission across that scope.",
                         "Scope the rule to the specific link paths the source type needs.",
@@ -242,10 +248,31 @@ _PATH_TOKEN = (
     rf"|{_PATH_PREFIX}'{_PATH_PREFIX}/(?:[^'\\]|\\.)*')"
 )
 _PATH_SET = rf"(?:{_PATH_TOKEN}|\{{\s*{_PATH_TOKEN}(?:\s+{_PATH_TOKEN})*\s*\}})"
+_PATH_TYPE_NAME = r"[A-Za-z_][A-Za-z0-9_-]*"
+_PATH_SUBJECT = rf"(?:{_PATH_TYPE_NAME}|\{{\s*{_PATH_TYPE_NAME}(?:\s+{_PATH_TYPE_NAME})*\s*\}})"
 _PATH_RULE = re.compile(
-    rf"(allow_attach|allow_link)\s+({_POLICY_NAME})\s+{_PATH_SET}(?:\s+({_POLICY_NAME}))?\s*;"
+    rf"(?P<kind>allow_attach|allow_link)\s+(?P<subject>{_PATH_SUBJECT})\s+"
+    rf"(?P<paths>{_PATH_SET})(?:\s+(?P<channel>{_PATH_TYPE_NAME}))?\s*;",
+    re.IGNORECASE,
 )
+_PATH_TOKEN_PATTERN = re.compile(_PATH_TOKEN)
+_ROOT_ATTACHMENT = re.compile(r"(?P<ftype>\*|[A-Za-z_]\w*\+?:)?/\.\.\.")
 _LITERAL_TYPE = re.compile(_POLICY_NAME)
+
+
+def _match_path_rule(statement: str) -> re.Match[str] | None:
+    """Recognize the complete shape of a path rule before interpreting its paths."""
+    match = _PATH_RULE.fullmatch(statement)
+    if match and match["kind"].lower() == "allow_link" and match["channel"] is not None:
+        return None
+    return match
+
+
+def _unquote_policy_path(token: str) -> str:
+    if token[-1] in {'"', "'"}:
+        prefix, _, body = token.partition(token[-1])
+        return prefix + body[:-1]
+    return token
 
 
 def _startup_policy_bindings(
@@ -267,8 +294,8 @@ def _startup_policy_bindings(
                 for attribute in re.findall(_POLICY_NAME, attribute_list)
                 if attribute in attributes
             )
-        elif (match := _PATH_RULE.fullmatch(statement)) and (match[1] == "allow_attach" or match[3] is None):
-            path_rules.append((match[2], PolicyPathRule(match[1], source)))
+        elif (match := _match_path_rule(statement)) and _LITERAL_TYPE.fullmatch(match["subject"]):
+            path_rules.append((match["subject"], PolicyPathRule(match["kind"].lower(), source)))
 
     bindings = []
     for launch in launches:

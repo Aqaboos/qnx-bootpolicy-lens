@@ -48,7 +48,7 @@ python -m unittest discover -s tests -q
 python -m evaluation.run --strict
 ```
 
-The current suite has 62 passing tests. The [synthetic evaluation](evaluation/README.md) has 43 scored original excerpts with 25 labeled rule occurrences. The scanner detected all 25 and emitted no unmatched rules on that corpus. Three uncertainty probes are excluded from those counts. These numbers describe results on the supplied excerpts. Validation with a licensed QNX SDP 8.0 compiler and a built or running image is pending.
+The current suite has 64 passing tests. The [synthetic evaluation](evaluation/README.md) has 43 scored original excerpts with 25 labeled rule occurrences. The scanner detected all 25 and emitted no unmatched rules on that corpus. Three uncertainty probes are excluded from those counts. These numbers describe results on the supplied excerpts. Validation with a licensed QNX SDP 8.0 compiler and a built or running image is pending.
 
 The [official BSP source evaluation](evaluation/OFFICIAL_BSP.md) downloads and verifies two pinned QNX SDP 8.0 Raspberry Pi buildfiles, then runs the host analyzer on their unmodified startup text. It reports 11 recognized events and zero findings for Pi 4, and six events and zero findings for Pi 5. Two edited Pi 4 text controls show how moving a policy push changes the startup-order finding. A third control labels the existing `random` launch with `random_t` and verifies the links to a declaration and `/dev/random` attachment rule in an original test policy. Run `python -m evaluation.official_bsp` to reproduce the static check. The [codelab](docs/codelab.md) walks through the review workflow.
 

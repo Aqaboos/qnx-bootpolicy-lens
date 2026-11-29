@@ -14,6 +14,23 @@ from qnx_guard.reports import render_sarif, render_text
 
 
 class OutputSafetyTests(unittest.TestCase):
+    def test_cli_withholds_permission_findings_for_malformed_or_quoted_substrings(self):
+        policy = (
+            "type random_t;\n"
+            "allow_attach random_t /... };\n"
+            "allow_link random_t /usr/lib/ldqnx-64.so.2 invalid_suffix;\n"
+            'allow_attach random_t "/dev/I use /... for tests";\n'
+            'allow_link random_t "/dev/I use /usr/lib/ldqnx-64.so.2 in logs";\n'
+        )
+        with tempfile.TemporaryDirectory() as temp_dir:
+            source = Path(temp_dir) / "review.policy"
+            source.write_text(policy, encoding="utf-8")
+            with contextlib.redirect_stdout(io.StringIO()) as stdout:
+                status = main(["--policy", str(source), "--format", "sarif"])
+
+        self.assertEqual(0, status)
+        self.assertEqual([], json.loads(stdout.getvalue())["runs"][0]["results"])
+
     def test_report_output_cannot_overwrite_a_scan_input(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             source = Path(temp_dir) / "risk.txt"

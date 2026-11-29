@@ -100,6 +100,22 @@ class StartupOrderTests(unittest.TestCase):
 
 
 class AttachmentSyntaxTests(unittest.TestCase):
+    def test_path_findings_keep_type_sets_path_sets_and_whole_quoted_paths(self):
+        source = (
+            'allow_attach { first_t second_t } { /dev/random mount:"/..." } channel_t;\n'
+            'allow_link { first_t second_t } { "/usr/lib/ldqnx-64.so.2" /dev/other };\n'
+            'allow_link first_t { "/usr/lib/*" "/dev/example {literal}" };\n'
+        )
+        result = scan([InputFile("policy", "test.policy", source)])
+        self.assertEqual(
+            [(item.line, item.rule_id, item.severity) for item in result.findings],
+            [
+                (1, "QNX-POL-ATTACH-ROOT-RECURSIVE", "medium"),
+                (2, "QNX-POL-LINK-LOADER", "high"),
+                (3, "QNX-POL-LINK-LOADER-WILDCARD", "medium"),
+            ],
+        )
+
     def test_documented_file_type_prefixes_are_distinct_from_path_wildcards(self):
         source = (
             "allow_attach svc_t */...;\n"
