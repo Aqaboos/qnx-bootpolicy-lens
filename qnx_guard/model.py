@@ -75,6 +75,9 @@ class StartupPolicyBinding:
     policy_file: str
     declarations: list[SourceEvidence]
     path_rules: list[PolicyPathRule]
+    explicit_policy_path: str | None = None
+    policy_association: Literal["source_review", "candidate"] = "source_review"
+    attribute_only: SourceEvidence | None = None
 
 
 @dataclass

@@ -222,7 +222,7 @@
                 }
               },
               "message": {
-                "text": "Startup command names policy type logger_t in supplied text."
+                "text": "Startup command names type logger_t in supplied text. Compiled policy selection is unverified."
               }
             }
           ]
@@ -263,7 +263,7 @@
                 }
               },
               "message": {
-                "text": "Startup command names policy type logger_t in supplied text."
+                "text": "Startup command names type logger_t in supplied text. Compiled policy selection is unverified."
               }
             }
           ]

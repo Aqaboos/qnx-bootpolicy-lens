@@ -66,6 +66,7 @@ class _Command:
     executable: str
     args: tuple[str, ...]
     on_type: str | None
+    on_policy_path: str | None
     detached: bool
     aslr_disabled: bool
 
@@ -234,7 +235,16 @@ _TYPE_DECLARATION = re.compile(
     rf"type\s+({_POLICY_NAME})((?:\s*,\s*{_POLICY_NAME})*)\s*;"
 )
 _ATTRIBUTE_DECLARATION = re.compile(rf"attribute\s+({_POLICY_NAME})\s*;")
-_PATH_RULE = re.compile(rf"(allow_attach|allow_link)\s+({_POLICY_NAME})\s+.+;")
+_PATH_PREFIX = rf"(?:\*:?|{_POLICY_NAME}\+?:)?"
+_PATH_TOKEN = (
+    rf"(?:{_PATH_PREFIX}/[^\s{{}};\"']*"
+    rf'|{_PATH_PREFIX}"{_PATH_PREFIX}/(?:[^"\\]|\\.)*"'
+    rf"|{_PATH_PREFIX}'{_PATH_PREFIX}/(?:[^'\\]|\\.)*')"
+)
+_PATH_SET = rf"(?:{_PATH_TOKEN}|\{{\s*{_PATH_TOKEN}(?:\s+{_PATH_TOKEN})*\s*\}})"
+_PATH_RULE = re.compile(
+    rf"(allow_attach|allow_link)\s+({_POLICY_NAME})\s+{_PATH_SET}(?:\s+({_POLICY_NAME}))?\s*;"
+)
 _LITERAL_TYPE = re.compile(_POLICY_NAME)
 
 
@@ -257,7 +267,7 @@ def _startup_policy_bindings(
                 for attribute in re.findall(_POLICY_NAME, attribute_list)
                 if attribute in attributes
             )
-        elif match := _PATH_RULE.fullmatch(statement):
+        elif (match := _PATH_RULE.fullmatch(statement)) and (match[1] == "allow_attach" or match[3] is None):
             path_rules.append((match[2], PolicyPathRule(match[1], source)))
 
     bindings = []
@@ -265,14 +275,20 @@ def _startup_policy_bindings(
         name = launch.on_type
         if name is None or not _LITERAL_TYPE.fullmatch(name):
             continue
+        type_declarations = declarations.get(name, [])
+        attribute_only = attributes.get(name) if not type_declarations else None
         member_of = memberships.get(name, {})
         matching_rules = [
             PolicyPathRule(rule.kind, rule.source, member_of.get(subject) if subject != name else None)
-            for subject, rule in path_rules if subject == name or subject in member_of
+            for subject, rule in path_rules
+            if (subject == name and attribute_only is None) or subject in member_of
         ]
         bindings.append(StartupPolicyBinding(
             SourceEvidence(launch.file, launch.line, launch.text),
-            launch.executable, name, policy.path, list(declarations.get(name, [])), matching_rules,
+            launch.executable, name, policy.path, list(type_declarations), matching_rules,
+            explicit_policy_path=launch.on_policy_path,
+            policy_association="candidate" if launch.on_policy_path is not None else "source_review",
+            attribute_only=attribute_only,
         ))
     return bindings
 
@@ -528,8 +544,9 @@ def _script_blocks(item: InputFile, scope_notes: list[str]) -> tuple[list[tuple[
     return blocks, external_script, duplicate_script_targets
 
 
-def _on_target(words: tuple[str, ...]) -> tuple[str | None, bool, bool, int]:
+def _on_target(words: tuple[str, ...]) -> tuple[str | None, str | None, bool, bool, int]:
     on_type: str | None = None
+    policy_path: str | None = None
     detached = False
     aslr_disabled = False
     index = 1
@@ -539,24 +556,27 @@ def _on_target(words: tuple[str, ...]) -> tuple[str | None, bool, bool, int]:
             detached |= token == "-d"
             aslr_disabled |= token == "-ad"
             index += 1
-        elif token in _ON_WITH_ARG:
-            if index + 1 >= len(words):
-                return on_type, detached, aslr_disabled, len(words)
-            if token == "-T":
-                on_type = words[index + 1]
-            detached |= token == "-t"
-            index += 2
-        elif token[:2] in _ON_WITH_ARG and len(token) > 2:
-            if token[:2] == "-T":
-                on_type = token[2:]
-            detached |= token[:2] == "-t"
+        elif token[:2] in _ON_WITH_ARG:
+            flag = token[:2]
+            argument = token[2:]
+            if len(token) == 2:
+                index += 1
+                if index == len(words):
+                    break
+                argument = words[index]
+            if flag == "-T":
+                on_type = argument
+            elif flag == "-S":
+                policy_path = argument
+            detached |= flag == "-t"
             index += 1
         elif token.startswith("-"):
             # Unknown option: avoid guessing which later token is executable.
-            return on_type, detached, aslr_disabled, len(words)
+            index = len(words)
+            break
         else:
             break
-    return on_type, detached, aslr_disabled, index
+    return on_type, policy_path, detached, aslr_disabled, index
 
 
 def _commands_in_block(item: InputFile, block: int, first_line: int,
@@ -579,17 +599,18 @@ def _commands_in_block(item: InputFile, block: int, first_line: int,
             continue
         words = words[first:]
         on_type: str | None = None
+        policy_path: str | None = None
         detached = False
         aslr_disabled = False
         target = 0
         if _command_name(words[0]) in ("on", "qon"):
-            on_type, detached, aslr_disabled, target = _on_target(words)
+            on_type, policy_path, detached, aslr_disabled, target = _on_target(words)
         if target >= len(words):
             continue
         result.append(_Command(
             item.path, line, _one_line(part), block, words,
             _command_name(words[target]), words[target + 1 :], on_type,
-            detached or background, aslr_disabled,
+            policy_path, detached or background, aslr_disabled,
         ))
     return result
 
@@ -809,6 +830,11 @@ def scan(inputs: list[InputFile], production: bool = True) -> ScanResult:
             "previously declared attributes named on a type declaration. "
             "Policy selection and effective permissions require separate verification."
         )
+        if any(binding.explicit_policy_path is not None for binding in result.startup_policy_bindings):
+            result.scope_notes.append(
+                "An explicit on -S path selects a compiled policy. "
+                "Supplied text is candidate evidence for those launches until it is matched to that binary."
+            )
     result.scope_notes.append(
         "Static review of supplied text only: configuration files, saved "
         "mkqnximage options, buildfile includes, external scripts, branches, "

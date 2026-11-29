@@ -39,7 +39,7 @@ JSON reports omit complete input file contents by default. Add `--include-source
 
 Supply a buildfile and its intended source policy together. The text, HTML, and JSON reports cite each literal `on -T` command, the matching type declaration, and single-subject `allow_attach` and `allow_link` rules. Rules can name the type directly or name a declared attribute associated with that type. SARIF adds the launch as a related location when a matched rule also generates a finding. [QNX 8.0 `on -T` reference](https://qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.utilities/topic/o/on.html), [QNX 8.0 policy language](https://qnx.com/developers/docs/8.0/com.qnx.doc.security.system/topic/manual/secpol_language.html).
 
-Each supplied policy is reviewed independently in this section. A missing declaration or rule means it was not observed in that file. Split policy files and type-set subjects may require manual review. The association describes supplied text, and the report leaves image policy selection and runtime enforcement for separate verification.
+Each supplied policy is reviewed independently in this section. When `on -S` explicitly specifies a binary policy, the report shows its path and marks the supplied source as candidate evidence. SARIF omits that launch from the path finding. The report identifies names declared only as attributes and links their path rules through declared member types. Split policy files and type-set subjects may require manual review. Image policy selection and runtime enforcement require separate verification.
 
 ## Reproduce the local checks
 
@@ -48,7 +48,7 @@ python -m unittest discover -s tests -q
 python -m evaluation.run --strict
 ```
 
-The current suite has 58 passing tests. The [synthetic evaluation](evaluation/README.md) has 43 scored original excerpts with 25 labeled rule occurrences. The scanner detected all 25 and emitted no unmatched rules on that corpus. Three uncertainty probes are excluded from those counts. These numbers describe results on the supplied excerpts. Validation with a licensed QNX SDP 8.0 compiler and a built or running image is pending.
+The current suite has 62 passing tests. The [synthetic evaluation](evaluation/README.md) has 43 scored original excerpts with 25 labeled rule occurrences. The scanner detected all 25 and emitted no unmatched rules on that corpus. Three uncertainty probes are excluded from those counts. These numbers describe results on the supplied excerpts. Validation with a licensed QNX SDP 8.0 compiler and a built or running image is pending.
 
 The [official BSP source evaluation](evaluation/OFFICIAL_BSP.md) downloads and verifies two pinned QNX SDP 8.0 Raspberry Pi buildfiles, then runs the host analyzer on their unmodified startup text. It reports 11 recognized events and zero findings for Pi 4, and six events and zero findings for Pi 5. Two edited Pi 4 text controls show how moving a policy push changes the startup-order finding. A third control labels the existing `random` launch with `random_t` and verifies the links to a declaration and `/dev/random` attachment rule in an original test policy. Run `python -m evaluation.official_bsp` to reproduce the static check. The [codelab](docs/codelab.md) walks through the review workflow.
 

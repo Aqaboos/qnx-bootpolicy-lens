@@ -22,6 +22,10 @@ def terminal_safe(value: str) -> str:
     )
 
 
+def _html_evidence(value: str) -> str:
+    return html.escape(terminal_safe(value))
+
+
 def render_text(result: ScanResult, *, verification: PolicyVerification | None = None) -> str:
     lines = ["BootPolicy Lens | QNX OS 8.0 deployment review", f"Findings: {len(result.findings)}"]
     if verification is not None:
@@ -52,6 +56,17 @@ def render_text(result: ScanResult, *, verification: PolicyVerification | None =
                 f"  {launch.file}:{launch.line} {binding.executable} "
                 f"[-T {binding.type_name}] {binding.policy_file}"
             ))
+            if binding.explicit_policy_path is not None:
+                lines.append(terminal_safe(
+                    "    Candidate source evidence for explicit "
+                    f'-S "{binding.explicit_policy_path}".'
+                ))
+            if attribute := binding.attribute_only:
+                lines.append(terminal_safe(
+                    f"    {attribute.file}:{attribute.line} {attribute.text} "
+                    "(attribute only in this source)"
+                ))
+                continue
             if binding.declarations:
                 for source in binding.declarations:
                     lines.append(terminal_safe(f"    {source.file}:{source.line} {source.text}"))
@@ -96,6 +111,8 @@ def render_sarif(result: ScanResult, *, verification: PolicyVerification | None 
     results = []
     launches_by_rule: dict[SourceEvidence, dict[SourceEvidence, str]] = {}
     for binding in result.startup_policy_bindings:
+        if binding.explicit_policy_path is not None:
+            continue
         for rule in binding.path_rules:
             launches_by_rule.setdefault(rule.source, {})[binding.launch] = binding.type_name
     for finding in result.findings:
@@ -123,7 +140,10 @@ def render_sarif(result: ScanResult, *, verification: PolicyVerification | None 
                 {
                     "id": index,
                     **_sarif_location(launch),
-                    "message": {"text": f"Startup command names policy type {type_name} in supplied text."},
+                    "message": {
+                        "text": f"Startup command names type {type_name} in supplied text. "
+                        "Compiled policy selection is unverified.",
+                    },
                 }
                 for index, (launch, type_name) in enumerate(launches.items(), start=1)
             ]
@@ -150,13 +170,14 @@ def _html_policy_bindings(result: ScanResult) -> str:
 
     def citation(source: SourceEvidence) -> str:
         return (
-            f"{html.escape(source.file)}:{source.line} "
-            f"<code>{html.escape(source.text)}</code>"
+            f"{_html_evidence(source.file)}:{source.line} "
+            f"<code>{_html_evidence(source.text)}</code>"
         )
 
     rows = []
     for binding in result.startup_policy_bindings:
         declarations = "<br>".join(citation(source) for source in binding.declarations)
+        declarations = declarations or "No declaration observed"
         rules = []
         for rule in binding.path_rules:
             evidence = citation(rule.source)
@@ -164,11 +185,19 @@ def _html_policy_bindings(result: ScanResult) -> str:
                 evidence += f"<br><small>Via {citation(rule.attribute)}</small>"
             rules.append(f"<li>{evidence}</li>")
         path_rules = f"<ul>{''.join(rules)}</ul>" if rules else "No matching path rule observed"
+        if attribute := binding.attribute_only:
+            declarations = f"{citation(attribute)}<br><small>Attribute only in this source</small>"
+            path_rules = "No process-type rules linked"
+        policy_label = _html_evidence(binding.policy_file)
+        if binding.explicit_policy_path is not None:
+            policy_label += (
+                "<br><small>Candidate source evidence for explicit "
+                f"<code>-S {_html_evidence(binding.explicit_policy_path)}</code></small>"
+            )
         rows.append(
             f"<tr><td>{citation(binding.launch)}</td>"
-            f"<td><code>{html.escape(binding.type_name)}</code><br>"
-            f"{html.escape(binding.policy_file)}</td>"
-            f"<td>{declarations or 'No declaration observed'}</td><td>{path_rules}</td></tr>"
+            f"<td><code>{_html_evidence(binding.type_name)}</code><br>{policy_label}</td>"
+            f"<td>{declarations}</td><td>{path_rules}</td></tr>"
         )
     return (
         "<section><h2>Startup policy bindings</h2>"
@@ -180,7 +209,7 @@ def _html_policy_bindings(result: ScanResult) -> str:
 
 
 def render_html(result: ScanResult, *, verification: PolicyVerification | None = None) -> str:
-    esc = html.escape
+    esc = _html_evidence
     counts = {severity: sum(f.severity.lower() == severity for f in result.findings) for severity in ("high", "medium", "low", "info")}
     finding_cards = []
     for finding in result.findings:
@@ -190,7 +219,7 @@ def render_html(result: ScanResult, *, verification: PolicyVerification | None =
             f'<strong>{esc(finding.rule_id)}</strong><code>{esc(finding.file)}:{finding.line}</code></div>'
             f'<p>{esc(finding.explanation)}</p><pre>{esc(finding.evidence)}</pre>'
             f'<p><b>Action:</b> {esc(finding.remediation)}</p>'
-            f'<p><a href="{esc(finding.doc_url, quote=True)}">QNX documentation</a></p></article>'
+            f'<p><a href="{esc(finding.doc_url)}">QNX documentation</a></p></article>'
         )
     if not finding_cards:
         finding_cards.append('<div class="empty">No finding in the inspected inputs. This does not certify the built image.</div>')
