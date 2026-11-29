@@ -46,6 +46,8 @@ The current suite has 49 passing tests. The [synthetic evaluation](evaluation/RE
 
 The [official BSP source evaluation](evaluation/OFFICIAL_BSP.md) downloads and verifies two pinned QNX SDP 8.0 Raspberry Pi buildfiles, then runs the host analyzer on their unmodified startup text. It reports 11 recognized events and zero findings for Pi 4, and six events and zero findings for Pi 5. In two explicitly edited Pi 4 text controls, a late policy push produces one source-linked high finding and an early policy push clears it. Run `python -m evaluation.official_bsp` to reproduce the static check. The [codelab](docs/codelab.md) walks through the review workflow.
 
+The [verification workflow](.github/workflows/verify.yml) runs the unit suite and synthetic corpus on Windows and Linux with Python 3.10 and 3.13, plus a separate pinned official BSP source replay. The BSP replay checks QNX-specific text analysis, not a QNX image build or runtime result.
+
 ## Supported target and toolchain
 
 - **Host platform:** Windows (also runs on Linux or macOS).
