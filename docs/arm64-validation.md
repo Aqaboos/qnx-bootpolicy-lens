@@ -2,10 +2,11 @@
 
 This optional lab builds three raw QNX AArch64 image filesystems from the same policy and probe source as the [x86-64 codelab](codelab.md). BootPolicy Lens checks the approved policy bytes and the startup script selected by each IFS header. QEMU boots the checked stale and approved images directly and captures the actual resource manager decisions.
 
-## Prepare a local Windows and WSL setup
+## Prepare the Windows SDK and QEMU
 
 - Use Windows, Python 3.10+, and an activated, licensed QNX SDP 8.0 with the AArch64 target components. Run the Windows commands in **Command Prompt**. Activate the SDK with `call "%USERPROFILE%\qnx800\qnxsdp-env.bat"`, adjusting the path for your installation.
-- Use Ubuntu in WSL with ARM system QEMU. On Ubuntu, install it with `sudo apt install qemu-system-arm`. Verify the selected distribution with `wsl.exe --distribution Ubuntu --exec qemu-system-aarch64 --version`. Use the distribution name shown by `wsl.exe --list --quiet` if it differs. The tested machine is `virt-4.2` with GICv3, TCG, and a Cortex-A57.
+- The default uses Ubuntu in WSL and ARM system QEMU. On Ubuntu, install it with `sudo apt install qemu-system-arm`. Verify the selected distribution with `wsl.exe --distribution Ubuntu --exec qemu-system-aarch64 --version`. Use the distribution name shown by `wsl.exe --list --quiet` if it differs.
+- For QEMU directly on Windows, use `--qemu-windows-exe` with a local `qemu-system-aarch64.exe`. Keep its DLLs and `share` directory from the same package. Verify a downloaded package's published checksum before using it. [QEMU Windows downloads](https://www.qemu.org/download/#windows)
 - Supply a trusted local `startup-qemu-virt` AArch64 ELF. The emulated guest uses it as executable startup code. The official **QEMU Virtualization Drivers (Startup)** package is separate from the AArch64 target components. [QNX release notes](https://www.qnx.com/developers/docs/relnotes8.0/com.qnx.doc.release_notes/topic/8.0.1_prod_release_notes/8.0.1_device_drivers.html) · [QNX supported QEMU image types](https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.utilities/topic/m/mkqnximage.html)
 
 ### Get the official QNX startup
@@ -51,9 +52,17 @@ For the community build, use its file path and label it `joexue/qemu-virt@01437f
 
 We used an extracted Ubuntu 24.04 package tree on x86-64 WSL for QEMU 8.2.2, package `1:8.2.2+ds-0ubuntu1.18`. To reproduce that layout with an existing extracted Ubuntu QEMU sysroot containing its matching shared libraries and `usr/share/qemu` data, run `apt download qemu-system-arm` in a scratch directory in WSL and extract the downloaded package with `dpkg-deb -x` into a writable copy of the sysroot. Pass the absolute Linux path of that sysroot with `--qemu-root`. The runner uses the selected `usr/bin/qemu-system-aarch64`. A normal Ubuntu installation can use the system binary.
 
+### Run directly on Windows
+
+```bat
+python -m evaluation.arm_ifs_lab --startup "%ARM_STARTUP%" --startup-origin "QSC com.qnx.qnx800.target.qemuvirt 0.2.1.00087T202507241124L" --boot-timeout 8 --qemu-windows-exe "C:\path\to\qemu\qemu-system-aarch64.exe"
+```
+
+The tested native backend uses Win64 QEMU 11.1.0 and its `virt-8.2` machine. The default WSL backend uses `virt-4.2`. Both use GICv3, TCG, a Cortex-A57, and networking disabled. QEMU's raw `-kernel` path loads the IFS directly with its QNX startup code, so ARM64 uses no separate UEFI firmware or boot disk. [QEMU Arm virt boot](https://www.qemu.org/docs/master/system/arm/virt.html)
+
 ## Verify the output
 
-With dependencies already available, the official-startup replay completed in about 29 seconds on Windows 11 with Python 3.13.15 and WSL Ubuntu 24.04. This includes the host builds and both 8-second QEMU runs.
+With dependencies already available, the official-startup replay took about 33 seconds using native Windows QEMU and 30 seconds using WSL Ubuntu 24.04. Both used Windows 11 and Python 3.13.15, starting from a fresh source copy. These times include the host builds and both 8-second QEMU runs.
 
 | Raw IFS | Policy verification / exit | Order in the packaged script | QNX 8.0.0 AArch64 outcome |
 | --- | --- | --- | --- |
@@ -63,13 +72,13 @@ With dependencies already available, the official-startup replay completed in ab
 
 Open `summary.json` in the printed results directory and follow the per-case report and logs. The combined gate passes the compiled approved policy to `--expected-policy-bin` and requests `--check-image-startup`. In the observed images, the selected `/proc/boot/.script` contains a foreground `secpolpush` at command 9 and typed probe launches at commands 12 and 13. The order passes even for the stale image, whose packaged bytes differ from the approved artifact.
 
-The lab extracts the probe from each IFS with the SDK and requires the packaged probe digests to match. It independently checks the raw IFS digest from WSL before and after giving the same file to QEMU as `-kernel target.ifs`. For each of the two boots, the serial log must show QNX 8.0 on `aarch64le`, a transition from policy ID zero to a nonzero immutable ID, the two expected decisions, and the completion marker. The observed immutable IDs were `cb360af3` for stale and `c6e87d98` for approved. The QEMU timeout exit `124` is expected after the guest prints completion. The lab itself exits `0` only after all checks pass.
+The lab extracts the probe from each IFS with the SDK and requires the packaged probe digests to match. It checks the raw IFS digest before and after giving the same file to QEMU as `-kernel`, using the filesystem seen by the selected backend. For each of the two boots, the serial log must show QNX 8.0 on `aarch64le`, a transition from policy ID zero to a nonzero immutable ID, the two expected decisions, and the completion marker. The observed immutable IDs were `cb360af3` for stale and `c6e87d98` for approved. The runner records WSL's timeout exit `124` or a process timeout on native Windows. The lab itself exits `0` only after all checks pass.
 
-The records include the Windows SDK tool paths, the QEMU command and version, the IFS digests and policy digests, and the guest serial output. If WSL reports an error, open `summary.json` for the diagnostic code and link to its captured output. For an independent policy and order check on the approved image from the same run, substitute the printed results directory.
+The records include the Windows SDK tool paths, the QEMU command and version, the IFS digests and policy digests, and the guest serial output. For a QEMU or WSL launch error, open `summary.json` for the diagnostic and its captured output. For an independent policy and order check on the approved image from the same run, substitute the printed results directory.
 
 ```bat
 set "EVIDENCE=C:\path\to\results"
 python -m qnx_guard --image "%EVIDENCE%\expected\target.ifs" --expected-policy-bin "%EVIDENCE%\inputs\expected.bin" --check-image-startup --format json
 ```
 
-The evidence covers raw QEMU boot on one emulated ARM64 machine with one CPU. The x86-64 lab separately covers EFI extraction and disk boot. Physical boards, other ARM64 boot configurations, and custom loaders require their own validation. Keep the QNX startup and generated images local and follow your SDK license when sharing evidence.
+The evidence covers raw QEMU boot on an emulated ARM64 system with one CPU. The x86-64 lab separately covers EFI extraction and disk boot. Physical boards, other ARM64 boot configurations, and custom loaders require their own validation. Keep the QNX startup and generated images local and follow your SDK license when sharing evidence.

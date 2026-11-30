@@ -13,10 +13,12 @@ import subprocess
 import sys
 import tempfile
 from collections.abc import Callable
+from functools import partial
 from pathlib import Path, PurePosixPath
 
 from evaluation.lab_fat import read_lab_boot_efi
 from evaluation.lab_report import render_lab_report
+from evaluation.windows_qemu import WindowsQemuError, configure_windows_qemu, windows_qemu_checks
 from qnx_guard.sdk import IMAGE_POLICY_PATH
 
 
@@ -286,12 +288,49 @@ def qemu_checks(
     code = run_wsl(command, directory, console, allowed=(0, 124), timeout=boot_timeout + 15).returncode
     observed = validate(console, directory.name)
     return {
+        "backend": "wsl_qemu",
         "boot_disk_sha256": sha256(directory / "boot.img"),
         "efi_from_disk_sha256": sha256(boot_efi),
         "qemu_exit_code": code,
         "command": command,
         **observed,
     }
+
+
+def add_qemu_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--wsl-distro", help="WSL distribution with QEMU support (default: Ubuntu)")
+    backend = parser.add_mutually_exclusive_group()
+    backend.add_argument("--qemu-root", help="absolute WSL path to an extracted Ubuntu QEMU sysroot")
+    backend.add_argument("--qemu-windows-exe", type=Path, help="path to Windows qemu-system-x86_64.exe and its adjacent share folder")
+    parser.add_argument("--boot-timeout", type=int, default=25, help="QEMU timeout in seconds per guest (default: 25)")
+
+
+def validate_qemu_arguments(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
+    if args.qemu_windows_exe is not None and args.wsl_distro is not None:
+        parser.error("--wsl-distro cannot be used with --qemu-windows-exe")
+    if args.qemu_root and not PurePosixPath(args.qemu_root).is_absolute():
+        parser.error("--qemu-root must be an absolute Linux path inside WSL")
+    if args.boot_timeout < 1:
+        parser.error("--boot-timeout must be positive")
+
+
+def guest_backend(args: argparse.Namespace) -> str:
+    return "windows_qemu" if args.qemu_windows_exe is not None else "wsl_qemu"
+
+
+def guest_replayer(
+    args: argparse.Namespace, evidence: Path, *, validate: Callable[[Path, str], dict] = guest_result,
+) -> Callable[[Path], dict]:
+    if args.qemu_windows_exe is not None:
+        qemu = configure_windows_qemu(args.qemu_windows_exe, evidence)
+        print(f"Guest backend: native Windows QEMU ({qemu.version}).", flush=True)
+        return partial(windows_qemu_checks, qemu=qemu, boot_timeout=args.boot_timeout, validate=validate)
+    wsl_exe = shutil.which("wsl.exe")
+    if wsl_exe is None:
+        raise LabError("wsl.exe is unavailable. Use WSL with QEMU or pass --qemu-windows-exe for native Windows QEMU.")
+    distro = "Ubuntu" if args.wsl_distro is None else args.wsl_distro
+    wsl = [wsl_exe, "--distribution", distro]
+    return partial(qemu_checks, wsl=wsl, qemu_root=args.qemu_root, boot_timeout=args.boot_timeout, validate=validate)
 
 
 def uefi_checks(output: Path, sdk: dict[str, str], hashes: dict, results: dict) -> None:
@@ -341,13 +380,10 @@ def uefi_checks(output: Path, sdk: dict[str, str], hashes: dict, results: dict) 
 
 
 def replay_uefi_guests(output: Path, args: argparse.Namespace, results: dict) -> None:
-    wsl_exe = shutil.which("wsl.exe")
-    if wsl_exe is None:
-        raise LabError("wsl.exe is unavailable. Install WSL with Ubuntu and QEMU support, or use --host-only.")
-    wsl = [wsl_exe, "--distribution", args.wsl_distro]
+    replay = guest_replayer(args, output.parent)
     for case in ("stale", "expected"):
         result = results[case]
-        guest = qemu_checks(output / case, wsl, args.qemu_root, args.boot_timeout)
+        guest = replay(output / case)
         if (guest["boot_disk_sha256"], guest["efi_from_disk_sha256"]) != (
             result["boot_disk_sha256"], result["efi_from_disk_sha256"],
         ):
@@ -393,17 +429,14 @@ def startup_controls(output: Path, sdk: dict[str, str], approved: Path, probe: P
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Run the Windows QNX SDK and WSL QEMU codelab checks.")
+    parser = argparse.ArgumentParser(description="Run the Windows QNX SDK and x86-64 QEMU codelab checks.")
     parser.add_argument("--output", type=Path, help="new results directory (default: a fresh directory under reports)")
-    parser.add_argument("--host-only", action="store_true", help="build and inspect with the QNX SDK without WSL or guest replay")
-    parser.add_argument("--wsl-distro", default="Ubuntu", help="WSL distribution with QEMU support (default: Ubuntu)")
-    parser.add_argument("--qemu-root", help="absolute WSL path to an extracted Ubuntu QEMU sysroot; defaults to system packages")
-    parser.add_argument("--boot-timeout", type=int, default=25, help="QEMU timeout in seconds per guest (default: 25)")
+    parser.add_argument("--host-only", action="store_true", help="build and inspect with the QNX SDK without guest replay")
+    add_qemu_arguments(parser)
     args = parser.parse_args()
-    if args.qemu_root and not PurePosixPath(args.qemu_root).is_absolute():
-        parser.error("--qemu-root must be an absolute Linux path inside WSL")
-    if args.boot_timeout < 1:
-        parser.error("--boot-timeout must be positive")
+    validate_qemu_arguments(parser, args)
+    if args.host_only and args.qemu_windows_exe is not None:
+        parser.error("--host-only skips guest replay and cannot be used with --qemu-windows-exe")
     if os.name != "nt":
         parser.error("run this lab on Windows using an activated QNX SDP Command Prompt")
     try:
@@ -420,6 +453,7 @@ def main() -> int:
     print(f"Lab evidence: {output}", flush=True)
     summary: dict = {
         "status": "failed", "scope": "host_only" if args.host_only else "host_and_guest",
+        "guest_backend": None if args.host_only else guest_backend(args),
         "host": {}, "uefi": {}, "startup": {},
     }
     try:
@@ -441,7 +475,7 @@ def main() -> int:
         summary["status"] = "passed"
     except (LabError, OSError, ValueError, KeyError, subprocess.TimeoutExpired) as exc:
         summary["error"] = str(exc)
-        if isinstance(exc, WslError):
+        if isinstance(exc, (WslError, WindowsQemuError)):
             summary["diagnostic"] = {
                 "stage": exc.log.stem,
                 "code": exc.code,

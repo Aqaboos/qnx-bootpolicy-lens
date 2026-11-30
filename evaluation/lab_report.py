@@ -93,7 +93,10 @@ def render_lab_report(summary: dict) -> str:
         heading = "Host checks passed"
     else:
         heading = "Host and guest checks passed"
-    scope = "SDK host checks" if host_only else "SDK host checks and x86-64 QEMU replay"
+    scope = "SDK host checks"
+    if not host_only:
+        runtime = "native Windows QEMU" if summary.get("guest_backend") == "windows_qemu" else "QEMU under WSL"
+        scope = f"SDK host checks and x86-64 replay on {runtime}"
     if revision := summary.get("recorded_revision"):
         heading = "Recorded x86-64 lab results"
         scope = f"Source revision {_value(revision)}"

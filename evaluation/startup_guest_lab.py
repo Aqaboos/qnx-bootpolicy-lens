@@ -11,12 +11,16 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 
 from qnx_guard.sdk import IMAGE_POLICY_PATH
 
-from .ifs_lab import CURRENT_PATH, FIXTURES, ROOT, LabError, WslError, guest_result, qemu_checks, run, sha256
+from .ifs_lab import (
+    CURRENT_PATH, FIXTURES, ROOT, LabError, WslError, add_qemu_arguments, guest_backend, guest_replayer,
+    guest_result, run, sha256, validate_qemu_arguments,
+)
 from .lab_fat import read_lab_boot_efi
+from .windows_qemu import WindowsQemuError
 
 
 PROBE = "bootpolicy-probe"
@@ -183,14 +187,9 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Replay a QNX x86-64 typed launch before and after policy activation.")
     parser.add_argument("--reference", type=Path, required=True, help="directory from a passed full x86 codelab run")
     parser.add_argument("--output", type=Path, help="new results directory (default: a fresh directory under reports)")
-    parser.add_argument("--wsl-distro", default="Ubuntu", help="WSL distribution with QEMU support (default: Ubuntu)")
-    parser.add_argument("--qemu-root", help="absolute WSL path to an extracted Ubuntu QEMU sysroot")
-    parser.add_argument("--boot-timeout", type=int, default=25, help="QEMU timeout in seconds (default: 25)")
+    add_qemu_arguments(parser)
     args = parser.parse_args()
-    if args.qemu_root and not PurePosixPath(args.qemu_root).is_absolute():
-        parser.error("--qemu-root must be an absolute Linux path inside WSL")
-    if args.boot_timeout < 1:
-        parser.error("--boot-timeout must be positive")
+    validate_qemu_arguments(parser, args)
     if os.name != "nt":
         parser.error("run this replay in an activated Windows QNX SDP Command Prompt")
 
@@ -213,6 +212,7 @@ def main() -> int:
     print(f"Lab evidence: {output}", flush=True)
     summary: dict = {
         "status": "failed", "scope": "x86_64_startup_order_guest",
+        "guest_backend": guest_backend(args),
         "command": [sys.executable, "-m", "evaluation.startup_guest_lab", *sys.argv[1:]],
     }
     try:
@@ -222,9 +222,7 @@ def main() -> int:
             if executable is None:
                 raise LabError(f"{tool}.exe is unavailable. Activate your licensed QNX SDP environment first.")
             sdk[tool] = executable
-        wsl = shutil.which("wsl.exe")
-        if wsl is None:
-            raise LabError("wsl.exe is unavailable. The startup-order guest replay requires WSL and QEMU.")
+        replay = guest_replayer(args, output, validate=startup_guest_result)
         approved, probe, normal_image, reference = check_reference(reference_dir)
         summary["reference"] = reference
 
@@ -257,12 +255,9 @@ def main() -> int:
             raise LabError("The order variant EFI changed after the host check.")
         print("Host: approved policy matched; compiled startup order violation (exit 1).", flush=True)
 
-        guest = qemu_checks(
-            variant, [wsl, "--distribution", args.wsl_distro], args.qemu_root, args.boot_timeout,
-            validate=startup_guest_result,
-        )
+        guest = replay(variant)
         if any(guest[key] != checked[key] for key in ("boot_disk_sha256", "efi_from_disk_sha256")):
-            raise LabError("The booted disk or mcopy extraction differs from the Windows host checks.")
+            raise LabError("The QEMU boot disk or extracted EFI differs from the Windows host checks.")
         if guest["after_policy"] != reference["normal_guest"]["after_policy"]:
             raise LabError("The order variant and normal guest reported different active policy IDs.")
         summary["guest"] = guest
@@ -271,7 +266,7 @@ def main() -> int:
         print(f"After push: {guest['post_push_launch_line']}", flush=True)
     except (LabError, OSError, ValueError, KeyError, TypeError, subprocess.TimeoutExpired) as exc:
         summary["error"] = str(exc)
-        if isinstance(exc, WslError):
+        if isinstance(exc, (WslError, WindowsQemuError)):
             summary["diagnostic"] = {
                 "stage": exc.log.stem, "code": exc.code, "returncode": exc.returncode,
                 "log": exc.log.relative_to(output).as_posix(),

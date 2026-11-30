@@ -25,10 +25,12 @@ from .ifs_lab import (
     run_wsl,
     sha256,
 )
+from .windows_qemu import WindowsQemuError, identify_windows_qemu, run_windows_qemu
 
 
 ARCHITECTURE = "aarch64le"
 MACHINE = "virt-4.2,gic-version=3,accel=tcg"
+WINDOWS_MACHINE = "virt-8.2,gic-version=3,accel=tcg"
 CPU = "cortex-a57"
 IMAGE_NAME = "target.ifs"
 STARTUP_NAME = "startup-qemu-virt"
@@ -227,7 +229,15 @@ def verify_kernel(launch: list[str], directory: Path, log: Path, expected: str) 
         raise LabError(f"WSL does not see the same IFS bytes that the Windows SDK checked. See {log}")
 
 
-def boot_guests(output: Path, args: argparse.Namespace, summary: dict) -> None:
+def guest_arguments(machine: str, serial: str, image: str) -> list[str]:
+    return [
+        "-machine", machine, "-cpu", CPU, "-smp", "1", "-m", "256",
+        "-nodefaults", "-display", "none", "-monitor", "none", "-serial", serial,
+        "-nic", "none", "-no-reboot", "-kernel", image,
+    ]
+
+
+def boot_wsl_guests(output: Path, args: argparse.Namespace, summary: dict) -> None:
     wsl_path = shutil.which("wsl.exe")
     if wsl_path is None:
         raise LabError("wsl.exe is unavailable. Install WSL with a distribution that has QEMU.")
@@ -251,9 +261,7 @@ def boot_guests(output: Path, args: argparse.Namespace, summary: dict) -> None:
         verify_kernel(launch, directory, directory / "kernel-before.log", checked_hash)
         command = [
             *launch, "timeout", "--kill-after=3s", f"{args.boot_timeout}s", *qemu,
-            "-machine", MACHINE, "-cpu", CPU, "-smp", "1", "-m", "256",
-            "-nodefaults", "-display", "none", "-monitor", "none", "-serial", "stdio",
-            "-nic", "none", "-no-reboot", "-kernel", IMAGE_NAME,
+            *guest_arguments(MACHINE, "stdio", IMAGE_NAME),
         ]
         serial_log = directory / "serial.log"
         results = summary["guest"][case] = {"command": command, "checked_ifs_sha256": checked_hash}
@@ -262,6 +270,55 @@ def boot_guests(output: Path, args: argparse.Namespace, summary: dict) -> None:
         verify_kernel(launch, directory, directory / "kernel-after.log", checked_hash)
         results.update(guest_result(boot.stdout, serial_log, case))
         print(f"QEMU {case}: allowed {results['allowed_path']}, denied {results['denied_path']}", flush=True)
+
+
+def verify_windows_kernel(image: Path, log: Path, expected: str) -> str:
+    actual = sha256(image)
+    with log.open("x", encoding="utf-8", newline="\n") as output:
+        output.write(f"{actual}  {image}\n")
+    if actual != expected:
+        raise WindowsQemuError(log, "qemu_image_changed", "The raw IFS differs from the Windows SDK checked image.")
+    return actual
+
+
+def boot_windows_guests(output: Path, args: argparse.Namespace, summary: dict) -> None:
+    executable, version, version_log = identify_windows_qemu(
+        args.qemu_windows_exe, output, expected_name="qemu-system-aarch64.exe",
+    )
+    share = executable.parent / "share"
+    if not share.is_dir():
+        raise LabError(f"Windows QEMU share directory is missing: {share}. Keep the full package layout.")
+    summary["qemu"].update(executable=str(executable), version=version, version_log=version_log)
+    for case in ("stale", "expected"):
+        directory = output / case
+        image = (directory / IMAGE_NAME).resolve(strict=True)
+        serial = directory / "serial.log"
+        log = directory / "qemu-output.log"
+        command = [
+            str(executable), "-L", str(share),
+            *guest_arguments(WINDOWS_MACHINE, f"file:{serial.name}", str(image)),
+        ]
+        checked_hash = summary["host"][case]["image_sha256"]
+        results = summary["guest"][case] = {
+            "command": command,
+            "checked_ifs_sha256": checked_hash,
+            "qemu_output_log": log.name,
+        }
+        results["kernel_sha256_before"] = verify_windows_kernel(image, directory / "kernel-before.log", checked_hash)
+        returncode, timed_out = run_windows_qemu(command, directory, log, args.boot_timeout)
+        results.update(qemu_exit_code=returncode, qemu_timed_out=timed_out)
+        results["kernel_sha256_after"] = verify_windows_kernel(image, directory / "kernel-after.log", checked_hash)
+        if returncode not in (0, None):
+            raise WindowsQemuError(log, "qemu_process_failed", f"Windows QEMU exited {returncode}.", returncode)
+        if not serial.is_file():
+            raise WindowsQemuError(log, "qemu_serial_missing", f"No guest serial log was produced at {serial}.", returncode)
+        results.update(guest_result(serial.read_text(encoding="utf-8", errors="replace"), serial, case))
+        print(f"QEMU {case}: allowed {results['allowed_path']}, denied {results['denied_path']}", flush=True)
+
+
+def boot_guests(output: Path, args: argparse.Namespace, summary: dict) -> None:
+    replay = boot_windows_guests if args.qemu_windows_exe else boot_wsl_guests
+    replay(output, args, summary)
     if summary["guest"]["stale"]["after_policy"] == summary["guest"]["expected"]["after_policy"]:
         raise LabError("Both guests reported the same applied policy ID.")
 
@@ -273,8 +330,11 @@ def main() -> int:
     parser.add_argument("--output", type=Path, help="new results directory (default: a fresh directory under reports)")
     parser.add_argument("--wsl-distro", default="Ubuntu", help="WSL distribution with QEMU support (default: Ubuntu)")
     parser.add_argument("--qemu-root", help="absolute WSL path to an extracted x86-64 Ubuntu QEMU sysroot")
+    parser.add_argument("--qemu-windows-exe", type=Path, help="native Windows qemu-system-aarch64.exe instead of WSL QEMU")
     parser.add_argument("--boot-timeout", type=int, default=15, help="QEMU timeout in seconds per guest (default: 15)")
     args = parser.parse_args()
+    if args.qemu_windows_exe and args.qemu_root:
+        parser.error("--qemu-windows-exe and --qemu-root select different QEMU backends")
     if args.qemu_root and not PurePosixPath(args.qemu_root).is_absolute():
         parser.error("--qemu-root must be an absolute Linux path inside WSL")
     if args.boot_timeout < 1:
@@ -297,10 +357,14 @@ def main() -> int:
         "status": "failed",
         "architecture": ARCHITECTURE,
         "startup": {"path": str(args.startup), "origin": args.startup_origin},
-        "qemu": {"machine": MACHINE, "cpu": CPU, "wsl_distro": args.wsl_distro, "root": args.qemu_root},
+        "qemu": {"cpu": CPU},
         "host": {},
         "guest": {},
     }
+    if args.qemu_windows_exe:
+        summary["qemu"].update(backend="windows_qemu", machine=WINDOWS_MACHINE)
+    else:
+        summary["qemu"].update(backend="wsl_qemu", machine=MACHINE, wsl_distro=args.wsl_distro, root=args.qemu_root)
     try:
         startup = args.startup.resolve(strict=True)
         summary["startup"]["path"] = str(startup)
@@ -314,7 +378,7 @@ def main() -> int:
         summary["status"] = "passed"
     except (LabError, OSError, ValueError, KeyError, subprocess.TimeoutExpired) as exc:
         summary["error"] = str(exc)
-        if isinstance(exc, WslError):
+        if isinstance(exc, (WslError, WindowsQemuError)):
             summary["diagnostic"] = {
                 "stage": exc.log.stem,
                 "code": exc.code,
