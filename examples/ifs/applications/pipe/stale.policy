@@ -1,0 +1,9 @@
+type lab_pipe_mgr_t;
+type lab_pipe_monitor_t;
+type lab_pipe_client_t;
+type lab_pipe_alternate_t;
+
+allow_attach lab_pipe_mgr_t /dev/pipe;
+allow_attach lab_pipe_mgr_t pipe:/;
+allow lab_pipe_monitor_t lab_pipe_mgr_t : channel connect;
+allow lab_pipe_client_t lab_pipe_alternate_t : channel connect;

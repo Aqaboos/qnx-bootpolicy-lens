@@ -1,0 +1,5 @@
+type ticks_service_t;
+type ticks_reader_t;
+allow ticks_reader_t ticks_service_t:channel connect;
+allow ticks_service_t ticks_service_t:channel connect;
+allow_attach ticks_service_t /dev/ticks;

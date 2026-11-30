@@ -4,6 +4,8 @@ In about 20 minutes, compile two revisions of a QNX security policy, assemble x8
 
 Use Windows, Python 3.10+, and an activated QNX SDP 8.0 with the x86-64 target components. The lab uses original text fixtures and generates the binaries on your computer. The [source review exercise](#source-review-without-the-sdk) needs only Python.
 
+For a warm-up, [download the offline prediction exercise](evidence/exercises.html) and open it in your browser. Predict the release and boot outcomes, then compare them with the recorded results.
+
 Start with the [recorded evidence](evidence/README.md) to inspect the cases before setting up the SDK or QEMU. The evidence page includes the startup-order and same-ID controls and the raw QNX serial transcripts.
 
 ## Run the full lab in one command

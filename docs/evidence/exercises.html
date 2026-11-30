@@ -1,0 +1,310 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Predict the QNX release · BootPolicy Lens</title>
+<style>
+:root {
+  color-scheme: dark;
+  --page: #0c1621;
+  --panel: #142331;
+  --base: #101e2b;
+  --border: #32485d;
+  --text: #f5f8fd;
+  --muted: #b7c9da;
+  --focus: #88cdfd;
+  --accent: #bcefa9;
+  --accent-text: #142c19;
+  --yes: #aff0ba;
+  --no: #ffc99e;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--page); color: var(--text); font: 1rem/1.55 system-ui, sans-serif; }
+header, main, footer { width: min(calc(100% - 2rem), 48rem); margin-inline: auto; }
+header {
+  min-height: 4.1rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .35rem .9rem;
+  border-bottom: 1px solid var(--border);
+}
+.brand {
+  display: flex;
+  gap: .65rem;
+  align-items: center;
+  font-weight: 700;
+}
+.brand-mark { width: 1rem; height: 1rem; border: .2rem solid var(--accent); border-radius: .25rem; transform: rotate(10deg); }
+.progress { color: var(--muted); font-variant-numeric: tabular-nums; }
+main { padding-block: clamp(1.1rem, 6vw, 2.8rem) 1.5rem; }
+h1, h2, p { margin: 0; }
+h1 { font-size: clamp(1.9rem, 6.2vw, 3rem); line-height: 1.1; letter-spacing: -.035em; text-wrap: balance; }
+h2 { font-size: clamp(1.25rem, 4vw, 1.55rem); line-height: 1.25; letter-spacing: -.019em; }
+.kicker { margin-bottom: .55rem; font-size: .82rem; color: var(--accent); letter-spacing: .07em; text-transform: uppercase; font-weight: 750; }
+.lead { margin-top: .8rem; color: var(--muted); max-width: 45rem; }
+.inputs {
+  list-style: none;
+  padding: 0;
+  margin-block: 1.05rem;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .55rem;
+}
+.inputs li { padding: .75rem .9rem; border: 1px solid var(--border); border-radius: .55rem; background: var(--base); }
+.inputs strong { display: block; margin-bottom: .12rem; }
+.inputs span { color: var(--muted); display: block; }
+fieldset { border: 0; margin: 0; padding: 0; }
+legend { font-size: 1.06rem; font-weight: 700; margin-bottom: .5rem; padding: 0; }
+.choice {
+  min-height: 3rem;
+  display: flex;
+  align-items: baseline;
+  gap: .7rem;
+  padding: .67rem .78rem;
+  border: 1px solid var(--border);
+  border-radius: .55rem;
+  margin-bottom: .45rem;
+  cursor: pointer;
+}
+.choice:has(input:checked) { border-color: var(--accent); background: #20322f; }
+.choice input { accent-color: var(--accent); margin: 0; width: 1.1rem; height: 1.1rem; flex: 0 0 auto; align-self: center; }
+button {
+  min-height: 2.84rem;
+  padding: .55rem 1rem;
+  border: 1px solid var(--accent);
+  border-radius: .5rem;
+  background: var(--accent);
+  color: var(--accent-text);
+  font: inherit;
+  font-weight: 740;
+  cursor: pointer;
+}
+button:hover { background: #d2fac5; }
+.actions { margin-top: .83rem; }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+.reveal {
+  margin-top: 1.2rem;
+  border: 1px solid var(--border);
+  border-radius: .65rem;
+  padding: clamp(.75rem, 3.5vw, 1.3rem);
+  background: var(--panel);
+}
+.result-head { margin-bottom: .85rem; }
+.feedback { color: var(--muted); margin-top: .27rem; }
+table { width: 100%; table-layout: fixed; border-collapse: collapse; text-align: left; margin-block: .65rem; }
+th, td { overflow-wrap: anywhere; padding: .44rem .3rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+thead th { color: var(--muted); font-weight: 600; font-size: .86rem; }
+tbody th { font-weight: 700; }
+td[data-outcome="pass"] { color: var(--yes); }
+td[data-outcome="fail"] { color: var(--no); }
+.result-note { color: var(--muted); }
+details { margin-top: .8rem; }
+summary { min-height: 2.8rem; display: list-item; align-content: center; cursor: pointer; font-weight: 700; color: var(--focus); }
+details h3 { margin-block: .65rem .3rem; font-size: .93rem; }
+pre {
+  padding: .6rem .65rem;
+  margin: 0;
+  background: var(--page);
+  border: 1px solid var(--border);
+  border-radius: .35rem;
+  color: var(--text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: .82rem/1.55 ui-monospace, Consolas, monospace;
+}
+code { overflow-wrap: anywhere; color: #d5eeff; font-family: ui-monospace, Consolas, monospace; }
+.path-results { margin-block: .55rem .1rem; margin-inline: 0; padding-left: 1.25rem; }
+.path-results li { margin-bottom: .3rem; }
+footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .25rem .85rem;
+  border-top: 1px solid var(--border);
+  padding-block: .7rem 1.3rem;
+  color: var(--muted);
+  font-size: .86rem;
+}
+@media (max-width: 37em) {
+  .inputs { grid-template-columns: 1fr; }
+  table { font-size: .9rem; }
+  thead th { font-size: .78rem; }
+}
+</style>
+</head>
+<body>
+<header>
+  <span class="brand"><span class="brand-mark" aria-hidden="true"></span>BootPolicy Lens</span>
+  <span id="progress" class="progress" aria-live="polite">Release · 1 of 2</span>
+</header>
+<main>
+  <section id="release" aria-labelledby="release-heading">
+    <p class="kicker">QNX 8.0 release gate</p>
+    <h1 id="release-heading" tabindex="-1">Would you ship these images?</h1>
+    <p class="lead">One release gate checks two targets. Predict its decision.</p>
+    <ul class="inputs" aria-label="Candidate inputs">
+      <li><strong>x86-64</strong><span>Approved policy bytes. A typed service starts before the policy push.</span></li>
+      <li><strong>AArch64</strong><span>Stale policy bytes. The policy push comes before the typed service.</span></li>
+    </ul>
+    <form id="release-form">
+      <fieldset>
+        <legend>What will the gate report?</legend>
+        <label class="choice"><input name="decision" type="radio" value="accepted" required>Exit 0 and accept both targets</label>
+        <label class="choice"><input name="decision" type="radio" value="both">Exit 1 and report both faults</label>
+        <label class="choice"><input name="decision" type="radio" value="first">Exit 1 and stop after the first fault</label>
+      </fieldset>
+      <div class="actions"><button type="submit">Reveal the release result</button></div>
+    </form>
+    <section class="reveal" id="release-result" aria-labelledby="release-result-heading" hidden>
+      <div class="result-head">
+        <h2 id="release-result-heading" tabindex="-1">Exit 1. Both faults reported.</h2>
+        <p id="release-feedback" class="feedback" role="status"></p>
+      </div>
+      <table aria-label="Recorded release checks">
+        <thead><tr><th scope="col">Target</th><th scope="col">Policy bytes</th><th scope="col">Startup order</th></tr></thead>
+        <tbody id="release-rows"></tbody>
+      </table>
+      <p class="result-note" id="corrected"></p>
+      <details id="release-raw">
+        <summary>Recorded release JSON fields</summary>
+        <pre id="release-json"></pre>
+      </details>
+      <div class="actions"><button type="button" id="next">Continue to boot evidence</button></div>
+    </section>
+  </section>
+  <section id="boot" aria-labelledby="boot-heading" hidden>
+    <p class="kicker">QNX 8.0 boot receipts</p>
+    <h1 id="boot-heading" tabindex="-1">The active IDs match. Which boot passes?</h1>
+    <p class="lead">Both guests report immutable ID <code>800006a5</code>. The lab gave the approved and stale policies the same ID with <code>secpolcompile -p 1701</code>.</p>
+    <form id="boot-form">
+      <fieldset class="actions">
+        <legend>What will <code>verify-boot</code> accept?</legend>
+        <label class="choice"><input name="decision" type="radio" value="both" required>Both guests with the expected ID</label>
+        <label class="choice"><input name="decision" type="radio" value="approved">Only the guest with the approved bytes</label>
+        <label class="choice"><input name="decision" type="radio" value="neither">Neither guest because the IDs are duplicated</label>
+      </fieldset>
+      <div class="actions"><button type="submit">Reveal the boot results</button></div>
+    </form>
+    <section class="reveal" id="boot-result" aria-labelledby="boot-result-heading" hidden>
+      <div class="result-head">
+        <h2 id="boot-result-heading" tabindex="-1">Only the approved guest passes.</h2>
+        <p id="boot-feedback" class="feedback" role="status"></p>
+      </div>
+      <table aria-label="Recorded boot verification">
+        <thead><tr><th scope="col">Guest</th><th scope="col">Active ID</th><th scope="col">Policy file</th><th scope="col">Exit</th></tr></thead>
+        <tbody id="boot-rows"></tbody>
+      </table>
+      <ul class="path-results" id="guest-paths" aria-label="Observed current-path access"></ul>
+      <details id="guest-raw">
+        <summary>Recorded serial excerpts and verifier JSON</summary>
+        <h3>Approved guest</h3>
+        <pre id="expected-serial"></pre>
+        <pre id="expected-verification"></pre>
+        <h3>Stale guest</h3>
+        <pre id="stale-serial"></pre>
+        <pre id="stale-verification"></pre>
+      </details>
+      <div class="actions"><button type="button" id="reset">Try again</button></div>
+    </section>
+  </section>
+  <noscript><p>Enable JavaScript to use the prediction exercise.</p></noscript>
+</main>
+<footer><span>Recorded-evidence exercise</span><span id="evidence-source"></span></footer>
+<script id="observed" type="application/json">{"source_revision": "70091c8c000e5cc39bcf6e1d82f66f0eb66ef7fc", "release": {"failing": {"exit_code": 1, "targets": [{"name": "x86-64", "policy_file": "matched", "startup_order": "violation"}, {"name": "AArch64", "policy_file": "mismatch", "startup_order": "verified"}]}, "repaired": {"exit_code": 0}, "fields": {"dual_fault": {"exit_code": 1, "targets": [{"name": "QNX x86-64", "exit_code": 1, "approved_reference": {"status": "matched", "expected_sha256": "c2c7de38126b8a980e713857dd9747f17e66afd260c0fab13ee9dfef32f87335", "observed_sha256": "c2c7de38126b8a980e713857dd9747f17e66afd260c0fab13ee9dfef32f87335", "message": "Approved policy reference matches its pinned SHA-256."}, "image_verification": {"status": "matched", "embedded_sha256": "c2c7de38126b8a980e713857dd9747f17e66afd260c0fab13ee9dfef32f87335"}, "image_startup": {"status": "violation", "evidence": [{"ordinal": 1, "kind": "typed_launch", "text": "on -T lab_probe_t /proc/boot/bootpolicy-probe", "detail": "Explicit security type"}, {"ordinal": 2, "kind": "default_push", "text": "secpolpush", "detail": "Foreground push of /proc/boot/secpol.bin"}]}}, {"name": "QNX AArch64", "exit_code": 1, "approved_reference": {"status": "matched", "expected_sha256": "c2c7de38126b8a980e713857dd9747f17e66afd260c0fab13ee9dfef32f87335", "observed_sha256": "c2c7de38126b8a980e713857dd9747f17e66afd260c0fab13ee9dfef32f87335", "message": "Approved policy reference matches its pinned SHA-256."}, "image_verification": {"status": "mismatch", "embedded_sha256": "cad14e51fba053d5cb2aa599a1fa3064c971c3d5b323ce728875556eba4bcc58"}, "image_startup": {"status": "verified", "evidence": [{"ordinal": 9, "kind": "default_push", "text": "secpolpush", "detail": "Foreground push of /proc/boot/secpol.bin"}, {"ordinal": 12, "kind": "typed_launch", "text": "on -T lab_probe_t /proc/boot/bootpolicy-probe", "detail": "Explicit security type"}, {"ordinal": 13, "kind": "typed_launch", "text": "on -T lab_probe_t /proc/boot/bootpolicy-probe", "detail": "Explicit security type"}]}}]}, "repaired": {"exit_code": 0, "targets": [{"name": "QNX x86-64", "exit_code": 0, "approved_reference": {"status": "matched", "expected_sha256": "c2c7de38126b8a980e713857dd9747f17e66afd260c0fab13ee9dfef32f87335", "observed_sha256": "c2c7de38126b8a980e713857dd9747f17e66afd260c0fab13ee9dfef32f87335", "message": "Approved policy reference matches its pinned SHA-256."}, "image_verification": {"status": "matched", "embedded_sha256": "c2c7de38126b8a980e713857dd9747f17e66afd260c0fab13ee9dfef32f87335"}, "image_startup": {"status": "verified", "evidence": [{"ordinal": 1, "kind": "default_push", "text": "secpolpush", "detail": "Foreground push of /proc/boot/secpol.bin"}, {"ordinal": 2, "kind": "typed_launch", "text": "on -T lab_probe_t /proc/boot/bootpolicy-probe", "detail": "Explicit security type"}]}}, {"name": "QNX AArch64", "exit_code": 0, "approved_reference": {"status": "matched", "expected_sha256": "c2c7de38126b8a980e713857dd9747f17e66afd260c0fab13ee9dfef32f87335", "observed_sha256": "c2c7de38126b8a980e713857dd9747f17e66afd260c0fab13ee9dfef32f87335", "message": "Approved policy reference matches its pinned SHA-256."}, "image_verification": {"status": "matched", "embedded_sha256": "c2c7de38126b8a980e713857dd9747f17e66afd260c0fab13ee9dfef32f87335"}, "image_startup": {"status": "verified", "evidence": [{"ordinal": 9, "kind": "default_push", "text": "secpolpush", "detail": "Foreground push of /proc/boot/secpol.bin"}, {"ordinal": 12, "kind": "typed_launch", "text": "on -T lab_probe_t /proc/boot/bootpolicy-probe", "detail": "Explicit security type"}, {"ordinal": 13, "kind": "typed_launch", "text": "on -T lab_probe_t /proc/boot/bootpolicy-probe", "detail": "Explicit security type"}]}}]}}}, "boot": {"expected": {"verification": {"version": 1, "status": "matched", "exit_code": 0, "target": "x86-64 UEFI", "release_image_sha256": "cc90a94a60ba96f4f87677106a15d89e783f7c6a00ece3dd5280923b92de4725", "guest_policy_path": "/proc/boot/secpol.bin", "approved_policy_sha256": "78b11928607d07e86ac5f031c186503784b188fc6abd36d44862f52aa60fe44c", "observed_policy_sha256": "78b11928607d07e86ac5f031c186503784b188fc6abd36d44862f52aa60fe44c", "expected_active_policy_id": "800006a5", "observed_active_policy_id": "800006a5", "observed_immutable": true, "checks": {"policy_file": "matched", "active_policy_id": "matched"}}, "serial": "BOOTPOLICY_QNX_BOOTED\nQNX localhost 8.0.0 2026/10/30-09:10:05EDT x86pc x86_64\nBOOTPOLICY_POLICY_BEFORE\npolicy id:0\nBOOTPOLICY_POLICY_AFTER\npolicy id:800006a5 (immutable)\nBOOT_POLICY_V1 sha256=78b11928607d07e86ac5f031c186503784b188fc6abd36d44862f52aa60fe44c policy_id=800006a5\nBOOTPOLICY_PROBE attached /dev/bootpolicy-lab\nBOOTPOLICY_PROBE attach /dev/bootpolicy-old failed: Permission denied (13)\nBOOTPOLICY_PROBE_COMPLETE", "probe": {"path": "/dev/bootpolicy-lab", "outcome": "allowed", "errno": null}}, "stale": {"verification": {"version": 1, "status": "mismatch", "exit_code": 1, "target": "x86-64 UEFI", "release_image_sha256": "cc90a94a60ba96f4f87677106a15d89e783f7c6a00ece3dd5280923b92de4725", "guest_policy_path": "/proc/boot/secpol.bin", "approved_policy_sha256": "78b11928607d07e86ac5f031c186503784b188fc6abd36d44862f52aa60fe44c", "observed_policy_sha256": "002c51b6924fcfe1b3c23d5bda0f15f4892e0702fd7e2b44858f451b7bd687c7", "expected_active_policy_id": "800006a5", "observed_active_policy_id": "800006a5", "observed_immutable": true, "checks": {"policy_file": "mismatch", "active_policy_id": "matched"}}, "serial": "BOOTPOLICY_QNX_BOOTED\nQNX localhost 8.0.0 2026/10/30-09:10:05EDT x86pc x86_64\nBOOTPOLICY_POLICY_BEFORE\npolicy id:0\nBOOTPOLICY_POLICY_AFTER\npolicy id:800006a5 (immutable)\nBOOT_POLICY_V1 sha256=002c51b6924fcfe1b3c23d5bda0f15f4892e0702fd7e2b44858f451b7bd687c7 policy_id=800006a5\nBOOTPOLICY_PROBE attach /dev/bootpolicy-lab failed: Permission denied (13)\nBOOTPOLICY_PROBE attached /dev/bootpolicy-old\nBOOTPOLICY_PROBE_COMPLETE", "probe": {"path": "/dev/bootpolicy-lab", "outcome": "denied", "errno": 13}}}}</script>
+<script>
+(() => {
+  "use strict";
+  const $ = id => document.getElementById(id);
+  const data = JSON.parse($("observed").textContent);
+  const builds = data.release;
+  const boots = data.boot;
+  const releaseResult = $("release-result");
+  const bootResult = $("boot-result");
+  const releaseForm = $("release-form");
+  const bootForm = $("boot-form");
+  const progress = $("progress");
+
+  function reportRow(tableId, name, checks) {
+    const row = $(tableId).insertRow();
+    const item = document.createElement("th");
+    item.scope = "row";
+    item.textContent = name;
+    row.append(item);
+    for (const value of checks) {
+      const cell = row.insertCell();
+      cell.textContent = value;
+      if (["matched", "verified"].includes(value)) cell.dataset.outcome = "pass";
+      if (["mismatch", "violation"].includes(value)) cell.dataset.outcome = "fail";
+    }
+  }
+
+  for (const target of builds.failing.targets) {
+    reportRow("release-rows", target.name, [target.policy_file, target.startup_order]);
+  }
+  $("corrected").textContent = "Repaired images passed with the same approval pins. Exit " + builds.repaired.exit_code + ".";
+  $("release-json").textContent = JSON.stringify(builds.fields, null, 2);
+  for (const [key, label] of [["expected", "Approved"], ["stale", "Stale"]]) {
+    const boot = boots[key];
+    reportRow("boot-rows", label, [boot.verification.checks.active_policy_id, boot.verification.checks.policy_file,
+      boot.verification.exit_code]);
+    const observed = document.createElement("li");
+    const path = document.createElement("code");
+    path.textContent = boot.probe.path;
+    const allowed = boot.probe.outcome === "allowed";
+    observed.append(label + " guest " + (allowed ? "allowed " : "denied "), path,
+      allowed ? "" : " (errno " + boot.probe.errno + ")");
+    $("guest-paths").append(observed);
+    $(key + "-serial").textContent = boot.serial;
+    $(key + "-verification").textContent = JSON.stringify(boot.verification, null, 2);
+  }
+  $("evidence-source").textContent = "QNX results from " + data.source_revision.slice(0, 7);
+
+  function reveal(form, event, correct, result, feedback, heading) {
+    event.preventDefault();
+    const selected = new FormData(form).get("decision");
+    if (!selected) return;
+    form.hidden = true;
+    result.hidden = false;
+    $(feedback).textContent = selected === correct
+      ? "Your prediction matches the recorded run."
+      : "The recorded result differs from your prediction.";
+    $(heading).focus();
+  }
+
+  releaseForm.addEventListener("submit", event => reveal(
+    releaseForm, event, "both", releaseResult, "release-feedback", "release-result-heading"
+  ));
+  bootForm.addEventListener("submit", event => {
+    reveal(bootForm, event, "approved", bootResult, "boot-feedback", "boot-result-heading");
+    if (!bootResult.hidden) progress.textContent = "Complete · 2 of 2";
+  });
+
+  $("next").addEventListener("click", () => {
+    $("release").hidden = true;
+    $("boot").hidden = false;
+    progress.textContent = "Boot · 2 of 2";
+    $("boot-heading").focus();
+  });
+
+  $("reset").addEventListener("click", () => {
+    releaseForm.reset();
+    bootForm.reset();
+    releaseForm.hidden = false;
+    bootForm.hidden = false;
+    releaseResult.hidden = true;
+    bootResult.hidden = true;
+    $("release-raw").open = false;
+    $("guest-raw").open = false;
+    $("boot").hidden = true;
+    $("release").hidden = false;
+    progress.textContent = "Release · 1 of 2";
+    $("release-heading").focus();
+  });
+})();
+</script>
+</body>
+</html>

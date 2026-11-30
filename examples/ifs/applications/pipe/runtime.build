@@ -1,0 +1,43 @@
+# Compare a client policy on the SDK's stock pipe manager.
+[image=0x2000000]
+[virtual=x86_64,uefi +compress] .boot = {
+    startup-x86 -D8250..115200
+    PATH=/proc/boot LD_LIBRARY_PATH=/proc/boot procnto-smp-instr
+}
+
+[+script] .script = {
+    procmgr_symlink ../../proc/boot/ldqnx-64.so.2 /usr/lib/ldqnx-64.so.2
+    devc-ser8250 &
+    waitfor /dev/ser1 5
+    reopen /dev/ser1
+    display_msg STOCK_PIPE_QNX_BOOTED
+    toybox uname -a
+    display_msg STOCK_PIPE_POLICY_BEFORE
+    secpol -Q
+    secpolpush
+    display_msg STOCK_PIPE_POLICY_AFTER
+    secpol -Q
+    on -T lab_pipe_monitor_t /proc/boot/app-client pre-manager
+    on -T lab_pipe_mgr_t /proc/boot/pipe -d &
+    on -T lab_pipe_monitor_t /proc/boot/app-client stock-manager
+    on -T lab_pipe_client_t /proc/boot/app-client client-under-test
+    display_msg STOCK_PIPE_COMPLETE
+}
+
+libc.so.6
+libgcc_s.so.1
+libtracelog.so.1
+libm.so
+libz.so
+ldqnx-64.so.2
+libsecpol.so.1
+libsecpolev.so.1
+libfsnotify.so.1
+devc-ser8250
+secpolpush
+secpol
+on
+toybox
+[perms=0755] pipe=./pipe
+[perms=0755] app-client=./app-client
+secpol.bin=./secpol.bin
