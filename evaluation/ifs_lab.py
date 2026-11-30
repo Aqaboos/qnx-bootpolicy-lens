@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import codecs
 import hashlib
 import json
 import os
@@ -21,10 +22,23 @@ FIXTURES = ROOT / "examples" / "ifs"
 SDK_TOOLS = ("secpolcompile", "mkifs", "qcc", "mkfatfsimg", "dumpifs")
 CURRENT_PATH = "/dev/bootpolicy-lab"
 RETIRED_PATH = "/dev/bootpolicy-old"
+WSL_ERROR_CODE = re.compile(r"(?:^|[:：])[ \t]*(Wsl(?:/[A-Za-z0-9_-]+)+)[ \t]*$", re.MULTILINE)
 
 
 class LabError(Exception):
     """A prerequisite, command, or result failed."""
+
+
+class WslError(LabError):
+    def __init__(self, log: Path, code: str, message: str, returncode: int | None = None):
+        self.log = log
+        self.code = code
+        self.returncode = returncode
+        if code.endswith("/E_ACCESSDENIED"):
+            message += " Windows denied WSL access. Run from a Windows session with access to the WSL distribution."
+        if code.endswith("/WSL_E_DISTRO_NOT_FOUND"):
+            message += " Select an installed distribution with --wsl-distro."
+        super().__init__(f"{log.stem} ({code}): {message} See {log}")
 
 
 def run(
@@ -51,6 +65,61 @@ def run(
     if result.returncode not in allowed:
         raise LabError(f"{log.stem} exited {result.returncode}, expected {allowed}. See {log}")
     return result.returncode
+
+
+def decode_wsl_output(data: bytes | None) -> str:
+    if not data:
+        return ""
+    if data.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
+        encoding = "utf-16"
+    else:
+        # wsl.exe can emit BOM-less UTF-16LE diagnostics; Linux tools emit UTF-8.
+        sample = data[:1024]
+        odd_nuls = sample[1::2].count(0)
+        even_nuls = sample[::2].count(0)
+        looks_utf16le = odd_nuls >= max(2, len(sample) // 8) and odd_nuls > 2 * even_nuls
+        encoding = "utf-16-le" if looks_utf16le or b"W\x00s\x00l\x00/\x00" in data else "utf-8-sig"
+    return data.decode(encoding, errors="replace").replace("\r\n", "\n")
+
+
+def capture_wsl_log(log: Path, stdout: bytes | None, stderr: bytes | None) -> tuple[str, str]:
+    stdout_text = decode_wsl_output(stdout)
+    stderr_text = decode_wsl_output(stderr)
+    stdout_section = stdout_text.rstrip("\n") or "(empty)"
+    stderr_section = stderr_text.rstrip("\n") or "(empty)"
+    with log.open("x", encoding="utf-8", newline="\n") as output:
+        output.write(f"[stdout]\n{stdout_section}\n[stderr]\n{stderr_section}\n")
+    return stdout_text, stderr_text
+
+
+def run_wsl(
+    command: list[str],
+    cwd: Path,
+    log: Path,
+    *,
+    allowed: tuple[int, ...] = (0,),
+    timeout: int = 120,
+) -> subprocess.CompletedProcess[str]:
+    try:
+        result = subprocess.run(
+            command, cwd=cwd, stdin=subprocess.DEVNULL, capture_output=True, timeout=timeout, check=False,
+        )
+    except subprocess.TimeoutExpired as exc:
+        stdout, stderr = capture_wsl_log(log, exc.stdout, exc.stderr)
+        error = WSL_ERROR_CODE.search(stdout) or WSL_ERROR_CODE.search(stderr)
+        code = error.group(1) if error else "wsl_timeout"
+        raise WslError(log, code, f"WSL command timed out after {timeout}s.") from exc
+    except OSError as exc:
+        capture_wsl_log(log, None, str(exc).encode("utf-8"))
+        raise WslError(log, "wsl_launch_failed", "Could not launch the WSL command.") from exc
+
+    stdout, stderr = capture_wsl_log(log, result.stdout, result.stderr)
+    error = WSL_ERROR_CODE.search(stdout) or WSL_ERROR_CODE.search(stderr)
+    if error:
+        raise WslError(log, error.group(1), f"WSL reported a diagnostic and exited {result.returncode}.", result.returncode)
+    if result.returncode not in allowed:
+        raise WslError(log, "wsl_command_failed", f"WSL command exited {result.returncode}, expected {allowed}.", result.returncode)
+    return subprocess.CompletedProcess(command, result.returncode, stdout, stderr)
 
 
 def sha256(path: Path) -> str:
@@ -153,14 +222,11 @@ def guest_result(serial_log: Path, case: str) -> dict:
 
 
 def qemu_checks(directory: Path, wsl: list[str], qemu_root: str | None, boot_timeout: int) -> dict:
-    with (directory / "wsl-path.log").open("xb") as errors:
-        translated = subprocess.run(
-            [*wsl, "--exec", "wslpath", "-a", "-u", str(directory)],
-            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=errors, timeout=30, check=False,
-        )
-    mounted = translated.stdout.decode("utf-8", errors="replace").strip()
-    if translated.returncode != 0 or not mounted.startswith("/"):
-        raise LabError(f"WSL could not resolve {directory}. See {directory / 'wsl-path.log'}")
+    path_log = directory / "wsl-path.log"
+    translated = run_wsl([*wsl, "--exec", "wslpath", "-a", "-u", str(directory)], directory, path_log, timeout=30)
+    mounted = translated.stdout.rstrip("\n")
+    if not mounted.startswith("/") or any(character in mounted for character in "\n\r\x00\ufffd"):
+        raise WslError(path_log, "invalid_wsl_path", "wslpath did not return one absolute Linux path.", translated.returncode)
     launch = [*wsl, "--cd", mounted, "--exec"]
     usr = PurePosixPath(qemu_root or "/", "usr")
     firmware = usr / "share" / "OVMF"
@@ -174,14 +240,14 @@ def qemu_checks(directory: Path, wsl: list[str], qemu_root: str | None, boot_tim
         mcopy = str(usr / "bin" / mcopy)
 
     copy = [*launch, *env, "MTOOLS_SKIP_CHECK=1", mcopy]
-    run([*copy, "-i", "boot.img", "::/EFI/BOOT/BOOTX64.EFI", "efi-from-disk.efi"], directory, directory / "fat-extract.log")
+    run_wsl([*copy, "-i", "boot.img", "::/EFI/BOOT/BOOTX64.EFI", "efi-from-disk.efi"], directory, directory / "fat-extract.log")
     checked_efi = directory / "target.efi"
     boot_efi = directory / "efi-from-disk.efi"
     if checked_efi.read_bytes() != boot_efi.read_bytes():
         raise LabError(f"EFI extracted from the FAT disk does not match the checked EFI in {directory}")
 
     vars_name = "OVMF_VARS_4M.fd"
-    run([*launch, "cp", "--", str(firmware / vars_name), vars_name], directory, directory / "ovmf-copy.log")
+    run_wsl([*launch, "cp", "--", str(firmware / vars_name), vars_name], directory, directory / "ovmf-copy.log")
     # QEMU's legacy -drive option uses doubled commas to escape commas in paths.
     code_firmware = str(firmware / "OVMF_CODE_4M.fd").replace(",", ",,")
     console = directory / "serial.log"
@@ -193,7 +259,7 @@ def qemu_checks(directory: Path, wsl: list[str], qemu_root: str | None, boot_tim
         "-drive", f"if=pflash,format=raw,file={vars_name}",
         "-drive", "file=boot.img,format=raw,if=ide,snapshot=on",
     ]
-    code = run(command, directory, console, allowed=(0, 124), timeout=boot_timeout + 15)
+    code = run_wsl(command, directory, console, allowed=(0, 124), timeout=boot_timeout + 15).returncode
     observed = guest_result(console, directory.name)
     print(f"QEMU {directory.name}: allowed {observed['allowed_path']}; denied {observed['denied_path']}", flush=True)
     return {
@@ -275,6 +341,13 @@ def main() -> int:
         summary["status"] = "passed"
     except (LabError, OSError, ValueError, KeyError, subprocess.TimeoutExpired) as exc:
         summary["error"] = str(exc)
+        if isinstance(exc, WslError):
+            summary["diagnostic"] = {
+                "stage": exc.log.stem,
+                "code": exc.code,
+                "returncode": exc.returncode,
+                "log": exc.log.relative_to(output).as_posix(),
+            }
         print(f"FAIL: {exc}", file=sys.stderr)
     (output / "summary.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
     if summary["status"] == "passed":
