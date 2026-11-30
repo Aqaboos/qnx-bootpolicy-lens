@@ -1,0 +1,187 @@
+{
+  "version": 1,
+  "source_revision": "91ea6863337a91eee2dc6ed9db44de0754b34ae4",
+  "source_archive_sha256": "19ac5b94f3414bc976e9e34b965021ab04812a0ecd2c80352144e9330f0d090b",
+  "python": "3.13.15",
+  "runs": {
+    "pipe": {
+      "target": "QNX stock pipe manager",
+      "guest_backend": "windows_qemu",
+      "staged_inputs_sha256": {
+        "application": "f415d449a3d38cf3b4e64dbf4fd713a69b0ce23a9a2afc7fc4820af7a6cfd124",
+        "client": "ea284fcbd9e21c4c98f96e3befd10cf4239070dfd908269b0c8031a8ab01b92a"
+      },
+      "compiled_policy_sha256": {
+        "expected": "9ffc580bfb7da8702b8f4fbd289c10ab6b06db011f0a23e5e6952370bb25185b",
+        "stale": "0a741cd364926097bfe20ef9e9ce8be000c6233ac679388f741678df43649c90"
+      },
+      "elapsed_seconds": 40.45,
+      "cases": {
+        "stale": {
+          "host": {
+            "release_report": "release.json",
+            "release_exit_code": 1,
+            "policy_status": "mismatch",
+            "startup_status": "verified",
+            "packaged_policy_sha256": "0a741cd364926097bfe20ef9e9ce8be000c6233ac679388f741678df43649c90",
+            "image_sha256": "5a8f98d212a551ebbb1e222f2e4498c5c161d294a2b0e8e471d5bc07a2da98c9",
+            "boot_disk_sha256": "96f46ce655b7fc76062a7bb12dbc94b84e8866f494898f86093ca687ee40e9d7",
+            "packaged_application_sha256": "7f66c99a4ca27023b92cfbaf6a205665121622622c9628738e04124dffee783e",
+            "packaged_client_sha256": "2f4ae692ae9e2d9e08b90696cf30797d2d36b57b2ece1e5daa05870cd395fdd8"
+          },
+          "guest": {
+            "qnx_uname": "QNX localhost 8.0.0 2026/10/30-09:10:05EDT x86pc x86_64",
+            "before_policy": "0",
+            "after_policy": "e556d2bf (immutable)",
+            "serial_log": "pipe-stale.txt",
+            "pre_manager": {
+              "status": "unavailable",
+              "errno": 89
+            },
+            "stock_manager": {
+              "status": "ready",
+              "written_bytes": 14,
+              "read_bytes": 14,
+              "payload_match": true
+            },
+            "client": {
+              "status": "denied",
+              "errno": 1
+            }
+          },
+          "serial_sha256": "19bb338184fc4971e722a79af3942bb11d0f5eb3d4670835e56d16604c6dcb82",
+          "efi_from_disk_sha256": "5a8f98d212a551ebbb1e222f2e4498c5c161d294a2b0e8e471d5bc07a2da98c9",
+          "boot_disk_sha256_before": "96f46ce655b7fc76062a7bb12dbc94b84e8866f494898f86093ca687ee40e9d7",
+          "boot_disk_sha256_after": "96f46ce655b7fc76062a7bb12dbc94b84e8866f494898f86093ca687ee40e9d7",
+          "qemu_version": "QEMU emulator version 11.1.0 (v11.1.0-12130-ge470268ff4)",
+          "qemu_timed_out": true,
+          "qemu_exit_code": null
+        },
+        "expected": {
+          "host": {
+            "release_report": "release.json",
+            "release_exit_code": 0,
+            "policy_status": "matched",
+            "startup_status": "verified",
+            "packaged_policy_sha256": "9ffc580bfb7da8702b8f4fbd289c10ab6b06db011f0a23e5e6952370bb25185b",
+            "image_sha256": "4bc11b11b9ca9e9a7d5ed8edbb153290e9950fc7ce0c15f5b558464888746e5d",
+            "boot_disk_sha256": "394b7e314178630626bcb0bf2c69a89334dd617218379ce01ae357d790c93cfe",
+            "packaged_application_sha256": "7f66c99a4ca27023b92cfbaf6a205665121622622c9628738e04124dffee783e",
+            "packaged_client_sha256": "2f4ae692ae9e2d9e08b90696cf30797d2d36b57b2ece1e5daa05870cd395fdd8"
+          },
+          "guest": {
+            "qnx_uname": "QNX localhost 8.0.0 2026/10/30-09:10:05EDT x86pc x86_64",
+            "before_policy": "0",
+            "after_policy": "b28654c9 (immutable)",
+            "serial_log": "pipe-expected.txt",
+            "pre_manager": {
+              "status": "unavailable",
+              "errno": 89
+            },
+            "stock_manager": {
+              "status": "ready",
+              "written_bytes": 14,
+              "read_bytes": 14,
+              "payload_match": true
+            },
+            "client": {
+              "status": "round_trip",
+              "written_bytes": 14,
+              "read_bytes": 14,
+              "payload_match": true
+            }
+          },
+          "serial_sha256": "1ee4b30ecc418b8755c5baa4789f5207ab9ffc81942a991443b410fdeb58a8a7",
+          "efi_from_disk_sha256": "4bc11b11b9ca9e9a7d5ed8edbb153290e9950fc7ce0c15f5b558464888746e5d",
+          "boot_disk_sha256_before": "394b7e314178630626bcb0bf2c69a89334dd617218379ce01ae357d790c93cfe",
+          "boot_disk_sha256_after": "394b7e314178630626bcb0bf2c69a89334dd617218379ce01ae357d790c93cfe",
+          "qemu_version": "QEMU emulator version 11.1.0 (v11.1.0-12130-ge470268ff4)",
+          "qemu_timed_out": true,
+          "qemu_exit_code": null
+        }
+      }
+    },
+    "ticks": {
+      "target": "DesignMaster QNX ticks",
+      "guest_backend": "windows_qemu",
+      "staged_inputs_sha256": {
+        "application": "d71182f85bbade1d913f20967d30be127eb0ad6d07ca03e094314536fae9cd24",
+        "client": "302fbfdf0b1c7f4c1b23bd9455166f67c8048372b08bf587dc669f6f9a2ac6c6"
+      },
+      "compiled_policy_sha256": {
+        "expected": "b70d4ee6477a4076827ddfe3d9ab0fc3328e4e528563ac88f7b75f52e9d3a938",
+        "stale": "cb18b1df824853e3cb655e21425d1e581740a05a6b43c2a690f32dd8b1769e38"
+      },
+      "elapsed_seconds": 40.4,
+      "cases": {
+        "stale": {
+          "host": {
+            "release_report": "release.json",
+            "release_exit_code": 1,
+            "policy_status": "mismatch",
+            "startup_status": "verified",
+            "packaged_policy_sha256": "cb18b1df824853e3cb655e21425d1e581740a05a6b43c2a690f32dd8b1769e38",
+            "image_sha256": "7dbd87856ad408a0208138dcb4d2ac44bd6072b41818cbcc2a2022d86f8c1179",
+            "boot_disk_sha256": "380762bfa1b509d94598f09b9e632166636d04335ea5d5d89d0d05692e9c9129",
+            "packaged_application_sha256": "1b172a923f23549dbd7f321017e259845fb6eb5cb2f826f6131079b7392b4c3d",
+            "packaged_client_sha256": "967f89f876187f672d27c8643b8dccccf791cd7e1a92fc04037a3b7a70f6b4d9"
+          },
+          "guest": {
+            "qnx_uname": "QNX localhost 8.0.0 2026/10/30-09:10:05EDT x86pc x86_64",
+            "before_policy": "0",
+            "after_policy": "e992c30c",
+            "after_policy_immutable": true,
+            "client_path": "/dev/ticks",
+            "client_open_errno": 2,
+            "client_readings": [],
+            "serial_log": "ticks-stale.txt"
+          },
+          "serial_sha256": "e0c47537c4d8dfad9552a4128a769c1293f42ca687d4b9ab3002762fbcdd89c2",
+          "efi_from_disk_sha256": "7dbd87856ad408a0208138dcb4d2ac44bd6072b41818cbcc2a2022d86f8c1179",
+          "boot_disk_sha256_before": "380762bfa1b509d94598f09b9e632166636d04335ea5d5d89d0d05692e9c9129",
+          "boot_disk_sha256_after": "380762bfa1b509d94598f09b9e632166636d04335ea5d5d89d0d05692e9c9129",
+          "qemu_version": "QEMU emulator version 11.1.0 (v11.1.0-12130-ge470268ff4)",
+          "qemu_timed_out": true,
+          "qemu_exit_code": null
+        },
+        "expected": {
+          "host": {
+            "release_report": "release.json",
+            "release_exit_code": 0,
+            "policy_status": "matched",
+            "startup_status": "verified",
+            "packaged_policy_sha256": "b70d4ee6477a4076827ddfe3d9ab0fc3328e4e528563ac88f7b75f52e9d3a938",
+            "image_sha256": "6f52ae8bb423fe71ff61ec75269161ac382f223be72c708518e9476535a91f85",
+            "boot_disk_sha256": "c922598fe60422f3a7404d3ed0e258ef428de98fb7d2f14accd7ae5534e7fc1f",
+            "packaged_application_sha256": "1b172a923f23549dbd7f321017e259845fb6eb5cb2f826f6131079b7392b4c3d",
+            "packaged_client_sha256": "967f89f876187f672d27c8643b8dccccf791cd7e1a92fc04037a3b7a70f6b4d9"
+          },
+          "guest": {
+            "qnx_uname": "QNX localhost 8.0.0 2026/10/30-09:10:05EDT x86pc x86_64",
+            "before_policy": "0",
+            "after_policy": "d6e81b77",
+            "after_policy_immutable": true,
+            "client_path": "/dev/ticks",
+            "client_open_errno": null,
+            "client_readings": [
+              0,
+              4
+            ],
+            "serial_log": "ticks-expected.txt"
+          },
+          "serial_sha256": "d635b1515fec5e0e6a843ea4d216a2687a9c7b78be5047ba8b112f8767f8ac13",
+          "efi_from_disk_sha256": "6f52ae8bb423fe71ff61ec75269161ac382f223be72c708518e9476535a91f85",
+          "boot_disk_sha256_before": "c922598fe60422f3a7404d3ed0e258ef428de98fb7d2f14accd7ae5534e7fc1f",
+          "boot_disk_sha256_after": "c922598fe60422f3a7404d3ed0e258ef428de98fb7d2f14accd7ae5534e7fc1f",
+          "qemu_version": "QEMU emulator version 11.1.0 (v11.1.0-12130-ge470268ff4)",
+          "qemu_timed_out": true,
+          "qemu_exit_code": null
+        }
+      },
+      "upstream": {
+        "revision": "d13f0fbda9b689feb86777bce689052d914d5eaf",
+        "source_sha256": "f8b22e50d8baef1ffb5fc8bd28a8ec3ee143417b1c2c95eacd75363b86ece8c2"
+      }
+    }
+  }
+}

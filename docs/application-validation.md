@@ -1,13 +1,18 @@
 # Apply the release gate to two QNX applications
 
-The main codelab uses an original resource-manager probe to isolate policy packaging and startup order. These additional exercises apply the same release gate to a stock QNX service and an independently authored QNX timer application. They use QNX SDP 8.0 on Windows and an isolated x86-64 guest with no network interface.
+The main codelab uses an original resource-manager probe to isolate policy packaging and startup order. These additional exercises apply the same release gate to a stock QNX service and an independently authored QNX timer application. The app and client inside each stale/approved pair are held constant. They use QNX SDP 8.0 on Windows and isolated x86-64 guests with no network interface. [Compare the retained records](evidence/applications/README.md).
 
-## Stock pipe manager
+## Prerequisites
 
-Run from the checkout in an activated Windows QNX SDP Command Prompt. Use the [Windows QEMU prerequisites](windows-qemu-validation.md) or the [WSL prerequisites](codelab.md#run-the-full-lab-in-one-command).
+Run from the checkout in an activated Windows QNX SDP Command Prompt. Set the executable path once for both cases. See the [Windows QEMU prerequisites](windows-qemu-validation.md) or the [WSL prerequisites](codelab.md#run-the-full-lab-in-one-command).
 
 ```bat
 set "QEMU_EXE=C:\Path To QEMU\qemu-system-x86_64.exe"
+```
+
+## Stock pipe manager
+
+```bat
 python -m evaluation.application_lab --scenario pipe --qemu-windows-exe "%QEMU_EXE%"
 ```
 
@@ -32,7 +37,7 @@ curl.exe --fail --location --output "%TICKS_SOURCE%" https://raw.githubuserconte
 python -m evaluation.application_lab --scenario ticks --ticks-source "%TICKS_SOURCE%" --qemu-windows-exe "%QEMU_EXE%"
 ```
 
-The runner checks SHA-256 `f8b22e50d8baef1ffb5fc8bd28a8ec3ee143417b1c2c95eacd75363b86ece8c2` before compiling the external file. The application and read-client bytes extracted from the two resulting IFS files must match. The stale compiled policy grants the application's previous attachment path. The approved policy grants the actual `/dev/ticks` path.
+The runner checks SHA-256 `f8b22e50d8baef1ffb5fc8bd28a8ec3ee143417b1c2c95eacd75363b86ece8c2` before compiling the external file. The application and read-client bytes extracted from the two resulting IFS files must match. The stale test policy grants the synthetic path `/dev/ticks-retired`. The approved policy grants the actual `/dev/ticks` path.
 
 | Check | Stale image | Approved image |
 | --- | --- | --- |

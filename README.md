@@ -6,10 +6,11 @@ In two QNX 8.0 guests, different policy binaries reported the same immutable act
 
 | Start here | Requirements | What you can verify |
 | --- | --- | --- |
-| [Inspect recorded results](docs/evidence/README.md) | Browser, or Python 3.10+ to recheck the records | Seven QNX transcripts covering two architectures, startup order and the matching-ID control |
+| [Inspect recorded results](docs/evidence/README.md) | Browser, or Python 3.10+ to recheck the records | Eleven QNX transcripts covering two architectures, startup order, active policy ID and two application checks |
 | [Source review](#run-on-windows) | Python 3.10+ | Findings, startup commands and their policy rules |
 | [Host codelab](docs/codelab.md#run-the-host-checks-without-wsl) | Windows and QNX SDP 8.0 | Packaged-policy bytes, compiled startup order and EFI identity inside the lab boot disk |
 | [Full x86-64 codelab](docs/codelab.md#run-the-full-lab-in-one-command) | Host prerequisites and QEMU on Windows or in WSL | The same inspected images boot and make opposite permission decisions |
+| [Application cases](docs/application-validation.md) | Windows QNX SDP 8.0 and QEMU | Stale and approved images with the stock pipe manager and an independent timer |
 | [AArch64 replay](docs/arm64-validation.md) | Windows QNX SDP with AArch64 targets, a local QNX Virt startup, and QEMU on Windows or in WSL | Raw IFS inspection and the same QNX permission decisions on a second emulated architecture |
 
 ## Why this exists

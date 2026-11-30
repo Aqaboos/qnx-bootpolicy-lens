@@ -30,6 +30,8 @@ jobs:
         run: python -m evaluation.run --strict
       - name: Verify recorded QNX guest evidence
         run: python -m evaluation.replay
+      - name: Verify recorded QNX application evidence
+        run: python -m evaluation.application_replay
       - name: Exercise CLI on review fixture
         run: python -m qnx_guard --buildfile examples/review.build --policy examples/review.policy --format sarif --out reports/review.sarif --fail-on none
 

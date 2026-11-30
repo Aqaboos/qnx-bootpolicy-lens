@@ -20,4 +20,6 @@ These records come from the clean source archive at `70091c8c000e5cc39bcf6e1d82f
 
 [Run metadata](runs.json) records each transcript's SHA-256, observed decisions and applicable artifact digests. The retained release approval uses portable lab filenames. Live logs and generated images are available in the corresponding local replay output. The missing-policy case is a host control.
 
+For two additional applications, [compare the four x86-64 transcripts and release decisions](applications/README.md). The two stale releases were rejected before boot. The stock pipe manager and the unchanged upstream timer were used to observe what the policy changed after boot.
+
 On this machine, after prerequisites were ready, the complete native suite took 238.51 seconds. This included 33.72 seconds for the Windows host checks, 81.64 for the x86-64 runtime lab, 31.73 for the extra startup-order guest, 47.28 for the ARM64 lab and 44.02 for the same-ID lab. These are separate stages within one measured suite. The time excludes installing and licensing the QNX SDK, obtaining the startup package, and obtaining QEMU.
