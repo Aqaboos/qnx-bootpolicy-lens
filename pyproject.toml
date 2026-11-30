@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "bootpolicy-lens"
-version = "0.2.0"
+version = "0.3.0"
 description = "A host-side deployment review tool for QNX OS 8.0 image and security-policy inputs"
 requires-python = ">=3.10"
 license = "MIT"

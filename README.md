@@ -1,12 +1,17 @@
 # BootPolicy Lens
 
-BootPolicy Lens helps release engineers review QNX OS 8.0 startup and verify the policy packaged in an image. It traces services to policy source lines and uses the QNX SDP to compare the reviewed policy with `/proc/boot/secpol.bin` in a built image filesystem (IFS). It runs on Windows with Python 3.10+.
+BootPolicy Lens helps release engineers verify that a QNX OS 8.0 image contains the approved policy and launches typed services after the policy push. It links services to policy source lines, checks the contents of the built image filesystem (IFS) with native QNX tools, and includes a QEMU codelab that checks the resulting device-path decisions on QNX itself.
 
-The repository includes source-only review excerpts and a separate x86-64 IFS codelab. Build the lab images locally using an activated QNX SDP 8.0. The repository contains the lab source.
+| Start here | Requirements | What you can verify |
+| --- | --- | --- |
+| [Source review](#run-on-windows) | Python 3.10+ | Findings, startup commands and their policy rules |
+| [Host codelab](docs/codelab.md#run-the-host-checks-without-wsl) | Windows and QNX SDP 8.0 | Packaged-policy bytes, compiled startup order and EFI identity inside the lab boot disk |
+| [Full x86-64 codelab](docs/codelab.md#run-the-full-lab-in-one-command) | Host prerequisites, WSL, QEMU, OVMF and mtools | The same inspected images boot and make opposite permission decisions |
+| [AArch64 replay](docs/arm64-validation.md) | Windows QNX SDP with AArch64 targets, a local QEMU Virt startup binary, and WSL QEMU | Raw IFS inspection and the same QNX permission decisions on an emulated second architecture |
 
 ## Why this exists
 
-QNX compiles policy into the IFS and applies it during startup with `secpolpush`. A reviewer can correct the startup order and approve the source policy while the build still picks up an older binary. BootPolicy Lens checks both the source and the packaged policy so the release job can catch the mismatch before deployment. [QNX policy guide](https://www.qnx.com/developers/docs/8.0/com.qnx.doc.security.system/topic/manual/boot_securely.html).
+QNX compiles policy into the IFS and applies it during startup with `secpolpush`. A release can build cleanly and still package an older policy or start a typed service before the push. For a QNX device whose service must register a device endpoint at startup, either mistake can defeat an otherwise correct integration. Run the artifact checks after `mkifs` so a failing image can be stopped before a release job ships it. [QNX policy guide](https://www.qnx.com/developers/docs/8.0/com.qnx.doc.security.system/topic/manual/boot_securely.html).
 
 ## Verify the built image
 
@@ -22,7 +27,7 @@ In a separate x86-64 UEFI exercise, the checked stale and rebuilt images booted 
 
 With QNX SDP 8.0 and QEMU prepared, `python -m evaluation.ifs_lab` runs the image checks and both guest boots together. It saves the evidence for that run and succeeds only when the expected host and guest checks pass. [Full codelab setup](docs/codelab.md#run-the-full-lab-in-one-command).
 
-Exit `1` covers mismatch, missing policy, policy rejection, or a static finding at or above `--fail-on` (default `high`). Exit `2` covers command and file errors or an SDK check that could not finish. `--fail-on none` suppresses the static findings gate. The image gate still applies. Use the same SDK build and default compiler flags in the packaging job for a reproducible comparison. [Observed SDK results](docs/ifs-validation.md).
+Exit `1` covers mismatch, missing policy, policy rejection, a compiled order violation, or a static finding at or above `--fail-on` (default `high`). Exit `2` covers command and file errors or a requested check that could not verify its input. When checks run together, `2` takes precedence and the report records both results. `--fail-on none` suppresses the static findings gate. The image gates still apply. Use the same SDK build and default compiler flags in the packaging job when comparing against recompiled source. [Observed SDK results](docs/ifs-validation.md).
 
 ### Check against an approved build artifact
 
@@ -33,6 +38,22 @@ bootpolicy-lens --image release.ifs --expected-policy-bin approved-secpol.bin --
 ```
 
 The result records the input filename, expected SHA-256, and embedded SHA-256. Keep the approved binary with the release inputs so the comparison remains stable if the verification host's compiler version or flags change. You can still supply `--buildfile` and `--policy` to review that source alongside the byte comparison. The approved binary determines the expected bytes in this workflow.
+
+### Verify the compiled startup order
+
+```bat
+bootpolicy-lens --image release.ifs --expected-policy-bin approved-secpol.bin --check-image-startup --format html --out release-review.html
+```
+
+The order check resolves the startup script inode selected by the IFS header, extracts the script using `dumpifs`, and reads the compiled command records. The report shows the foreground push of `/proc/boot/secpol.bin` and the positions of explicit typed launches. For an order-only check, omit `--expected-policy-bin`. In the codelab, two images package identical approved policy bytes. The early launch returns `violation`/1, and moving the launch after the push returns `verified`/0.
+
+### Gate multiple release images
+
+```bat
+bootpolicy-lens release release-manifest.json --format json --out reports/release.json
+```
+
+Pin the independently approved binary digests in the release manifest. A single report records the policy-byte and startup-order results for each target and the SHA-256 of each inspected candidate that remained stable through the check. The command checks every listed target before returning the release decision. [Manifest and CI integration](docs/release-gate.md).
 
 ## Run on Windows
 
@@ -87,7 +108,7 @@ The [verification workflow](.github/workflows/verify.yml) runs the unit suite an
 ## Supported target and toolchain
 
 - **Host platform** Windows is the tested SDK workflow. The Python-only source scanner also runs on Linux and macOS.
-- **QNX target** QNX OS 8.0 deployment inputs and IFS images. The codelab builds for x86-64.
+- **QNX target** QNX OS 8.0 deployment inputs and IFS images. The codelab builds for x86-64 and has a separate AArch64 replay.
 - **Toolchain** Python 3.10+ and an activated QNX SDP 8.0 for `secpolcompile`, `mkifs`, and `dumpifs`. Source-only review needs Python.
 
 When using `mkqnximage` in a fresh output directory, choose a supported `--type` for your actual target and pass the exact command or recorded command file to BootPolicy Lens. The one-line commands above are scanner inputs only; they are not complete image build instructions.
@@ -97,6 +118,8 @@ When using `mkqnximage` in a fresh output directory, choose a supported `--type`
 Source findings cover the supplied text. External scripts, unresolved buildfile includes, macros, and application-defined type transitions can affect startup and require manual review. A policy containing only `mount_point` rules is a documented exception to the usual `secpolpush` step.
 
 The image check needs a trusted, `dumpifs`-readable IFS with a regular file at the exact archive path `/proc/boot/secpol.bin`. Inspect custom mount points, symlinks, outer disk images, and alternate policy paths separately. A match verifies the packaged bytes. Policy selection and enforcement on the running system require a target test.
+
+The compiled order check covers direct typed `on -T` launches and a foreground push to the default policy path in a supported little-endian QNX 8.0 startup script. Shell wrappers and commands outside that script require separate review. A pass describes the emitted sequence. Use the target lab to observe whether QNX applies the policy and how it handles a resource-manager operation.
 
 ## Documentation used for rules
 

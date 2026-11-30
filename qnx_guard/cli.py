@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 from typing import TextIO
 
+from . import __version__
 from .image_startup import inspect_image_startup
 from .model import InputFile
 from .reports import render_html, render_sarif, render_text, terminal_safe
@@ -21,6 +22,7 @@ def parser() -> argparse.ArgumentParser:
         description="Review QNX OS 8.0 deployment inputs on a host computer.",
         epilog="Use bootpolicy-lens release --help to check multiple built images in one release job.",
     )
+    result.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     result.add_argument("--buildfile", action="append", type=Path, default=[], help="mkifs buildfile (repeatable)")
     result.add_argument("--policy", action="append", type=Path, default=[], help="text security policy (repeatable)")
     sdk_check = result.add_mutually_exclusive_group()

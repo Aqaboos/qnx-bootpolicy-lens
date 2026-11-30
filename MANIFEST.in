@@ -1,6 +1,7 @@
 include .gitignore
 include .github/workflows/verify.yml
 recursive-include docs *.md *.html *.sarif
+recursive-include docs/evidence *.json *.txt
 recursive-include evaluation *.md *.py
 recursive-include examples *.build *.policy *.c
 recursive-include tests *.py

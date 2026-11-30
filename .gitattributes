@@ -1,1 +1,3 @@
 * text=auto eol=lf
+docs/evidence/*-stale.txt -text
+docs/evidence/*-expected.txt -text

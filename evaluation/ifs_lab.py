@@ -12,6 +12,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from collections.abc import Callable
 from pathlib import Path, PurePosixPath
 
 from evaluation.lab_fat import read_lab_boot_efi
@@ -237,7 +238,14 @@ def guest_result(serial_log: Path, case: str) -> dict:
     }
 
 
-def qemu_checks(directory: Path, wsl: list[str], qemu_root: str | None, boot_timeout: int) -> dict:
+def qemu_checks(
+    directory: Path,
+    wsl: list[str],
+    qemu_root: str | None,
+    boot_timeout: int,
+    *,
+    validate: Callable[[Path, str], dict] = guest_result,
+) -> dict:
     path_log = directory / "wsl-path.log"
     translated = run_wsl([*wsl, "--exec", "wslpath", "-a", "-u", str(directory)], directory, path_log, timeout=30)
     mounted = translated.stdout.rstrip("\n")
@@ -276,8 +284,7 @@ def qemu_checks(directory: Path, wsl: list[str], qemu_root: str | None, boot_tim
         "-drive", "file=boot.img,format=raw,if=ide,snapshot=on",
     ]
     code = run_wsl(command, directory, console, allowed=(0, 124), timeout=boot_timeout + 15).returncode
-    observed = guest_result(console, directory.name)
-    print(f"QEMU {directory.name}: allowed {observed['allowed_path']}; denied {observed['denied_path']}", flush=True)
+    observed = validate(console, directory.name)
     return {
         "boot_disk_sha256": sha256(directory / "boot.img"),
         "efi_from_disk_sha256": sha256(boot_efi),
@@ -346,6 +353,7 @@ def replay_uefi_guests(output: Path, args: argparse.Namespace, results: dict) ->
         ):
             raise LabError(f"The QEMU {case} boot artifacts differ from the Windows host checks.")
         result["guest"] = guest
+        print(f"QEMU {case}: allowed {guest['allowed_path']}; denied {guest['denied_path']}", flush=True)
     if results["expected"]["guest"]["after_policy"] == results["stale"]["guest"]["after_policy"]:
         raise LabError("Both guests reported the same loaded policy ID.")
 

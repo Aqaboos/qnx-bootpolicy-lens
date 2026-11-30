@@ -12,9 +12,21 @@ Use this path to reproduce the host and guest checks together. Set up QNX SDP 8.
 python -m evaluation.ifs_lab
 ```
 
-Expect the Multiboot controls to return `mismatch`/`1`, `matched`/`0`, and `missing`/`1`. The runner then builds two UEFI images, confirms each checked EFI matches the one extracted from its boot disk, and boots both in QEMU. It requires the guests' policy activation and the expected allow and deny lines before reporting success. Find `summary.json`, the host reports, SDK logs, and QEMU serial logs in the output directory printed by the command. Use `--output` to specify a new output directory.
+Expect the Multiboot controls to return `mismatch`/`1`, `matched`/`0`, and `missing`/`1`. A second pair embeds the same approved policy in both images. The compiled order check returns `violation`/`1` for the early typed launch and `verified`/`0` when the policy push comes first. The runner also confirms each checked EFI matches the file inside its FAT disk, then boots both UEFI images in QEMU. It requires the guests' policy activation and the expected allow and deny lines before reporting success.
 
-Pass `--wsl-distro Ubuntu-24.04` if that is the name of your WSL distribution. The default is `Ubuntu`. A normal Ubuntu installation uses its system QEMU, OVMF, and mtools. If you use an extracted package tree as in the [target exercise](target-validation.md), pass its Linux path with `--qemu-root`. For a step-by-step explanation of the host checks, continue below.
+Open `summary.html` in the evidence directory printed by the command. It links to the policy reports, startup evidence and QEMU serial logs. For automation, use `summary.json`. Pass `--output` to specify a new directory. If WSL fails, the command exits `1` after the host stages and saves both Windows output streams. The HTML and JSON summaries report the WSL diagnostic when one is available.
+
+Pass `--wsl-distro Ubuntu-24.04` if that is the name of your WSL distribution. The default is `Ubuntu`. A normal Ubuntu installation uses its system QEMU, OVMF, and mtools. If you use an extracted package tree as in the [target exercise](target-validation.md), pass its Linux path with `--qemu-root`. For a step-by-step explanation of the policy packaging checks, continue below.
+
+## Run the host checks without WSL
+
+Activate the Windows QNX SDK as above, then run this from the checkout root.
+
+```bat
+python -m evaluation.ifs_lab --host-only
+```
+
+This runs both sets of Multiboot controls, builds both UEFI candidates, and verifies each checked EFI against `EFI/BOOT/BOOTX64.EFI` in its lab disk directly on Windows. The summary labels the run host-only and leaves guest observations empty. Use this option for a Windows CI job or when working from a session without WSL access.
 
 ## 1. Prepare your host
 
@@ -88,9 +100,37 @@ Expect `missing` and exit `1`. A successful image build can leave out the policy
 
 Exit `1` also covers a source finding above the configured threshold or compiler rejection. Exit `2` means the verification could not complete, for example because an SDK tool is missing or the IFS is unreadable. JSON records the reason in `image_verification.status`. The check looks for a regular `/proc/boot/secpol.bin` entry in a trusted IFS. If you use a custom runtime mount, symlink, outer disk image, or alternate compiled policy path, inspect that configuration separately. To confirm policy application, exercise the actual target after boot.
 
+## 6. Catch a second release fault with the correct policy
+
+Run the full or host-only lab if you have not already done so. Open the printed `summary.html` and inspect **Compiled startup order**. Both controls use the same approved policy binary. Before opening their reports, predict which check will distinguish them. Then follow the links and read the positions of the typed launch and policy push.
+
+Try the correction yourself. In an SDK Command Prompt at the checkout root, point `LAB_OUTPUT` at the evidence directory printed by the runner:
+
+```bat
+set "LAB_OUTPUT=C:\path\to\the\printed\evidence"
+pushd "%LAB_OUTPUT%\startup"
+copy startup-order-early.build corrected.build
+notepad corrected.build
+```
+
+Move `secpolpush` above the existing typed launch. Keep both the policy bytes and the service command unchanged. Save, then rebuild and inspect:
+
+```bat
+mkifs -nn corrected.build corrected.ifs
+popd
+python -m qnx_guard --image "%LAB_OUTPUT%\startup\corrected.ifs" --expected-policy-bin "%LAB_OUTPUT%\startup\expected.bin" --check-image-startup
+echo Corrected release check exit %ERRORLEVEL%
+```
+
+The corrected image reports both `matched` and `verified` with exit `0`. The earlier image reported `matched` and `violation` with exit `1`. Find the approved policy digest and the command ordinals in both reports. Which evidence tells your release job that moving the command solved the problem?
+
+Use the [release manifest](release-gate.md) to keep both checks in your build pipeline, including across multiple architectures.
+
 ## Observe enforcement on QNX
 
 Use the [QEMU target exercise](target-validation.md) to build two x86-64 UEFI images with the same policy revisions. The serial output shows the QNX policy ID change at `secpolpush` and a typed resource manager trying both paths. Compare the result to your prediction from the two policy files.
+
+For an optional second architecture, use the [AArch64 QEMU Virt replay](arm64-validation.md). It checks the raw IFS passed to QEMU and exercises both attachment decisions on QNX OS 8.0 aarch64le.
 
 ## Source review without the SDK
 
