@@ -1,0 +1,39 @@
+# QEMU virt raw boot. A caller supplies startup-qemu-virt from their own SDK or BSP.
+[image=0x40080000]
+[virtual=aarch64le,raw -compress] .boot = {
+    ./startup-qemu-virt -u reg -v
+    PATH=/proc/boot LD_LIBRARY_PATH=/proc/boot procnto-smp-instr
+}
+
+[+script] .script = {
+    procmgr_symlink ../../proc/boot/ldqnx-64.so.2 /usr/lib/ldqnx-64.so.2
+    devc-serpl011 -b115200 -c48000000 -e -F -u1 0x9000000,33 &
+    waitfor /dev/ser1 5
+    reopen /dev/ser1
+    display_msg BOOTPOLICY_QNX_BOOTED
+    toybox uname -a
+    display_msg BOOTPOLICY_POLICY_BEFORE
+    secpol -Q
+    secpolpush
+    display_msg BOOTPOLICY_POLICY_AFTER
+    secpol -Q
+    on -T lab_probe_t /proc/boot/bootpolicy-probe /dev/bootpolicy-lab
+    on -T lab_probe_t /proc/boot/bootpolicy-probe /dev/bootpolicy-old
+    display_msg BOOTPOLICY_PROBE_COMPLETE
+}
+
+libc.so.6
+libgcc_s.so.1
+libtracelog.so.1
+libm.so
+libz.so
+ldqnx-64.so.2
+libsecpol.so.1
+libsecpolev.so.1
+libfsnotify.so.1
+devc-serpl011
+secpolpush
+secpol
+on
+toybox
+[perms=0755] bootpolicy-probe=./bootpolicy-probe
