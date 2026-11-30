@@ -150,14 +150,14 @@ def _excerpt(*words: str) -> str:
 
 
 def _supported_on_prefix(options: tuple[str, ...]) -> bool:
-    # The gate only knows literal security type/path and detached mode.
+    # These literal options preserve the kind of launch being checked.
     # Other modifiers can change what on does (e.g. -w or -h).
     seen = set()
     index = 0
     while index < len(options):
         option = options[index]
         flag = option[:2]
-        if flag in seen or flag not in {"-T", "-S", "-d"}:
+        if flag in seen or flag not in {"-T", "-S", "-d", "-u", "-p"}:
             return False
         seen.add(flag)
         if flag == "-d":

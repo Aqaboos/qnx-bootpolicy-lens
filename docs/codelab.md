@@ -6,7 +6,15 @@ Use Windows, Python 3.10+, and an activated QNX SDP 8.0 with the x86-64 target c
 
 ## Run the full lab in one command
 
-Use this path to reproduce the host and guest checks together. Set up QNX SDP 8.0 on Windows and Ubuntu under WSL with `qemu-system-x86`, `ovmf`, and `mtools`. Open **Command Prompt** in a fresh checkout and initialize the SDK with `call "%USERPROFILE%\qnx800\qnxsdp-env.bat"`, adjusting the path to your installation. The runner uses Python from the checkout and Python's standard library.
+Use this path to reproduce the host and guest checks together. Open **Command Prompt** in a fresh checkout and initialize the SDK with `call "%USERPROFILE%\qnx800\qnxsdp-env.bat"`, adjusting the path to your installation. The runner uses Python from the checkout and Python's standard library.
+
+If you have [Windows QEMU](windows-qemu-validation.md), use the native executable path:
+
+```bat
+python -m evaluation.ifs_lab --qemu-windows-exe "C:\Path To QEMU\qemu-system-x86_64.exe"
+```
+
+For the default WSL route, install `qemu-system-x86`, `ovmf`, and `mtools` in your WSL Ubuntu distribution and run:
 
 ```bat
 python -m evaluation.ifs_lab
@@ -133,6 +141,8 @@ Use the [QEMU target exercise](target-validation.md) to build two x86-64 UEFI im
 Replay the [typed startup ordering exercise](startup-guest-validation.md) to see the exact same launch fail before the push and attach successfully afterward. This guest uses the same approved policy and packaged probe as the rebuilt guest.
 
 For an optional second architecture, use the [AArch64 QEMU Virt replay](arm64-validation.md). It checks the raw IFS passed to QEMU and exercises both attachment decisions on QNX OS 8.0 aarch64le.
+
+Try the [same policy ID challenge](verify-boot.md) to decide whether the active ID alone can verify the policy version. It runs two policies with the same immutable ID and checks the file QNX observes against a retained release approval.
 
 ## Source review without the SDK
 

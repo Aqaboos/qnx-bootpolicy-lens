@@ -199,6 +199,15 @@ class ImageStartupTests(unittest.TestCase):
                 self.assertEqual(result.evidence[0].kind, "unsupported_launch")
                 self.assertEqual(result.evidence[0].ordinal, 1)
 
+    def test_user_and_priority_options_keep_typed_launch_visible(self):
+        launch = external("on", "-u", "22:22,23", "-p21r", "-T", "demo_t", "demo")
+        push = external(PUSH)
+        for data, status in ((launch + push, "violation"), (push + launch, "verified")):
+            with self.subTest(status=status):
+                result, _ = self.inspect(data + END)
+                self.assertEqual(result.status, status)
+                self.assertNotIn("22:22", repr(result.summary()))
+
 
     def test_definite_missing_push_and_builtin_ordinal(self):
         display_message = struct.pack("<H2B", 8, 3, 0) + b"ok\0\0"

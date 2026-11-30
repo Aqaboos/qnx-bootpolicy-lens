@@ -6,8 +6,8 @@ BootPolicy Lens helps release engineers verify that a QNX OS 8.0 image contains 
 | --- | --- | --- |
 | [Source review](#run-on-windows) | Python 3.10+ | Findings, startup commands and their policy rules |
 | [Host codelab](docs/codelab.md#run-the-host-checks-without-wsl) | Windows and QNX SDP 8.0 | Packaged-policy bytes, compiled startup order and EFI identity inside the lab boot disk |
-| [Full x86-64 codelab](docs/codelab.md#run-the-full-lab-in-one-command) | Host prerequisites, WSL, QEMU, OVMF and mtools | The same inspected images boot and make opposite permission decisions |
-| [AArch64 replay](docs/arm64-validation.md) | Windows QNX SDP with AArch64 targets, a local QEMU Virt startup binary, and WSL QEMU | Raw IFS inspection and the same QNX permission decisions on an emulated second architecture |
+| [Full x86-64 codelab](docs/codelab.md#run-the-full-lab-in-one-command) | Host prerequisites and QEMU on Windows or in WSL | The same inspected images boot and make opposite permission decisions |
+| [AArch64 replay](docs/arm64-validation.md) | Windows QNX SDP with AArch64 targets, a local QNX Virt startup, and QEMU on Windows or in WSL | Raw IFS inspection and the same QNX permission decisions on a second emulated architecture |
 
 ## Why this exists
 
@@ -56,6 +56,10 @@ bootpolicy-lens release release-manifest.json --format json --out reports/releas
 ```
 
 Pin the independently approved binary digests in the release manifest. A single report records the policy-byte and startup-order results for each target and the SHA-256 of each inspected candidate that remained stable through the check. The command checks every listed target before returning the release decision. [Manifest and CI integration](docs/release-gate.md).
+
+### Verify a captured QNX boot
+
+The native observer measures the policy file visible to a QNX guest and queries the active policy ID. `bootpolicy-lens verify-boot` compares both fields with a passing release report. In the same-ID experiment, two policies report the same immutable ID. The verifier rejects the stale one by digest, and QNX makes opposite attachment decisions. [Boot verification and experiment](docs/verify-boot.md).
 
 ## Run on Windows
 
@@ -121,7 +125,7 @@ Source findings cover the supplied text. External scripts, unresolved buildfile 
 
 The image check needs a trusted, `dumpifs`-readable IFS with a regular file at the exact archive path `/proc/boot/secpol.bin`. Inspect custom mount points, symlinks, outer disk images, and alternate policy paths separately. A match verifies the packaged bytes. Policy selection and enforcement on the running system require a target test.
 
-The compiled order check covers direct typed `on -T` launches and a foreground push to the default policy path in a supported little-endian QNX 8.0 startup script. Grouped or unresolved launcher options produce an inconclusive result. Shell wrappers and commands outside that script require separate review. A pass describes the emitted sequence. Use the target lab to observe whether QNX applies the policy and how it handles a resource-manager operation.
+The compiled order check covers direct typed `on -T` launches and a foreground push to the default policy path in a supported little-endian QNX 8.0 startup script. It accepts literal ungrouped `-d`, `-u` and `-p` launch options and the default `-S` policy path. Grouped or unresolved options produce an inconclusive result. Shell wrappers and commands outside that script require separate review. A pass describes the emitted sequence. Use the target lab to observe whether QNX applies the policy and how it handles a resource-manager operation.
 
 ## Documentation used for rules
 
