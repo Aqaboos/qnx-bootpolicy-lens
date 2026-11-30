@@ -1,2 +1,2 @@
-[num_sectors=32768]
+[num_sectors=32768 fat=12]
 EFI/BOOT/BOOTX64.EFI=./target.efi

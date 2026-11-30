@@ -14,6 +14,8 @@ import sys
 import tempfile
 from pathlib import Path, PurePosixPath
 
+from evaluation.lab_fat import read_lab_boot_efi
+from evaluation.lab_report import render_lab_report
 from qnx_guard.sdk import IMAGE_POLICY_PATH
 
 
@@ -50,6 +52,8 @@ def run(
     timeout: int = 120,
 ) -> int:
     with log.open("xb") as output:
+        output.write(("[command]\n" + json.dumps(command) + "\n[output]\n").encode("utf-8"))
+        output.flush()
         try:
             result = subprocess.run(
                 command,
@@ -135,14 +139,19 @@ def check_image(
     exit_code: int,
     approved_hash: str,
     packaged_hash: str | None,
+    *,
+    check_startup: bool = False,
 ) -> dict:
     report = image.with_suffix(".json")
     command = [
         sys.executable, "-m", "qnx_guard", "--policy", str(FIXTURES / "expected.policy"),
         "--image", str(image), "--format", "json", "--out", str(report),
     ]
+    if check_startup:
+        command.append("--check-image-startup")
     code = run(command, ROOT, image.with_name(f"{image.name}.lens.log"), allowed=(exit_code,))
-    verification = json.loads(report.read_text(encoding="utf-8"))["image_verification"]
+    document = json.loads(report.read_text(encoding="utf-8"))
+    verification = document["image_verification"]
     observed = (
         verification["status"], verification["policy_path"], verification["returncode"],
         verification["expected_sha256"], verification["embedded_sha256"],
@@ -151,11 +160,18 @@ def check_image(
     if observed != wanted:
         raise LabError(f"Unexpected image verification for {image.name}. See {report}")
     print(f"{image.relative_to(image.parents[1])}: {status} (exit {code})", flush=True)
-    return {
+    result = {
         "exit_code": code, "status": status, "image_sha256": sha256(image),
         "expected_policy_sha256": approved_hash, "embedded_policy_sha256": packaged_hash,
         "report": report.name,
     }
+    if check_startup:
+        order = document["image_startup"]
+        expected_commands = ["default_push", "typed_launch", "typed_launch"]
+        if order["status"] != "verified" or [event["kind"] for event in order["evidence"]] != expected_commands:
+            raise LabError(f"Unexpected compiled startup order in {image.name}. See {report}")
+        result["startup"] = order
+    return result
 
 
 def host_checks(directory: Path, sdk: dict[str, str], results: dict) -> dict[str, str]:
@@ -210,7 +226,7 @@ def guest_result(serial_log: Path, case: str) -> dict:
         or evidence[0] != "BOOTPOLICY_QNX_BOOTED"
         or not re.fullmatch(r"QNX .* 8\.0\.[0-9]+ .* x86_64", evidence[1])
         or evidence[2:5] != ["BOOTPOLICY_POLICY_BEFORE", "policy id:0", "BOOTPOLICY_POLICY_AFTER"]
-        or not re.fullmatch(r"policy id:[0-9a-fA-F]{8} \(immutable\)", evidence[5])
+        or not re.fullmatch(r"policy id:(?!00000000)[0-9a-fA-F]{8} \(immutable\)", evidence[5])
         or evidence[6:] != [*paths, "BOOTPOLICY_PROBE_COMPLETE"]
     ):
         raise LabError(f"{case} guest did not show the expected QNX version, policy transition, and attachments. See {serial_log}")
@@ -266,12 +282,12 @@ def qemu_checks(directory: Path, wsl: list[str], qemu_root: str | None, boot_tim
         "boot_disk_sha256": sha256(directory / "boot.img"),
         "efi_from_disk_sha256": sha256(boot_efi),
         "qemu_exit_code": code,
+        "command": command,
         **observed,
     }
 
 
-def uefi_checks(output: Path, sdk: dict[str, str], args: argparse.Namespace, hashes: dict, results: dict) -> None:
-    wsl = [str(shutil.which("wsl.exe")), "--distribution", args.wsl_distro]
+def uefi_checks(output: Path, sdk: dict[str, str], hashes: dict, results: dict) -> None:
     for case, status, code in (("stale", "mismatch", 1), ("expected", "matched", 0)):
         directory = output / case
         directory.mkdir(parents=True)
@@ -289,20 +305,89 @@ def uefi_checks(output: Path, sdk: dict[str, str], args: argparse.Namespace, has
             run([sdk[tool], *parameters], directory, directory / f"{tool}.log")
         if sha256(directory / "secpol.bin") != hashes[case]:
             raise LabError(f"The UEFI {case} policy does not match the independently compiled lab policy.")
+        efi = directory / "target.efi"
+        boot_disk = directory / "boot.img"
+        verification = check_image(efi, status, code, hashes["expected"], hashes[case], check_startup=True)
+        extracted = read_lab_boot_efi(boot_disk, expected_size=efi.stat().st_size)
+        if efi.read_bytes() != extracted:
+            raise LabError(f"Host FAT12 check found a different EFI inside {boot_disk}.")
+        probe_directory = directory / "probe-extraction"
+        probe_directory.mkdir()
+        run(
+            [sdk["dumpifs"], "-d", str(probe_directory), "-f", "/proc/boot/bootpolicy-probe", efi.name],
+            directory, directory / "packaged-probe.log",
+        )
+        packaged_probe = probe_directory / "proc" / "boot" / "bootpolicy-probe"
+        if not packaged_probe.is_file() or not packaged_probe.resolve().is_relative_to(probe_directory.resolve()):
+            raise LabError(f"QNX dumpifs did not extract a packaged probe from {efi}.")
         results[case] = {
-            "image": check_image(directory / "target.efi", status, code, hashes["expected"], hashes[case]),
+            "image": verification,
+            "boot_disk_sha256": sha256(boot_disk),
+            "efi_from_disk_sha256": hashlib.sha256(extracted).hexdigest(),
             "probe_sha256": sha256(directory / "bootpolicy-probe"),
+            "packaged_probe_sha256": sha256(packaged_probe),
         }
-        results[case]["guest"] = qemu_checks(directory, wsl, args.qemu_root, args.boot_timeout)
-    if results["expected"]["probe_sha256"] != results["stale"]["probe_sha256"]:
-        raise LabError("The two guest probe binaries differ.")
+        print(f"uefi/{case}: EFI in FAT12 matches the SDK-checked file byte for byte", flush=True)
+    for digest in ("probe_sha256", "packaged_probe_sha256"):
+        if results["expected"][digest] != results["stale"][digest]:
+            raise LabError(f"The two guest probe binaries differ ({digest}).")
+
+
+def replay_uefi_guests(output: Path, args: argparse.Namespace, results: dict) -> None:
+    wsl_exe = shutil.which("wsl.exe")
+    if wsl_exe is None:
+        raise LabError("wsl.exe is unavailable. Install WSL with Ubuntu and QEMU support, or use --host-only.")
+    wsl = [wsl_exe, "--distribution", args.wsl_distro]
+    for case in ("stale", "expected"):
+        result = results[case]
+        guest = qemu_checks(output / case, wsl, args.qemu_root, args.boot_timeout)
+        if (guest["boot_disk_sha256"], guest["efi_from_disk_sha256"]) != (
+            result["boot_disk_sha256"], result["efi_from_disk_sha256"],
+        ):
+            raise LabError(f"The QEMU {case} boot artifacts differ from the Windows host checks.")
+        result["guest"] = guest
     if results["expected"]["guest"]["after_policy"] == results["stale"]["guest"]["after_policy"]:
         raise LabError("Both guests reported the same loaded policy ID.")
+
+
+def startup_controls(output: Path, sdk: dict[str, str], approved: Path, probe: Path, results: dict) -> None:
+    output.mkdir()
+    approved_hash = sha256(approved)
+    shutil.copyfile(approved, output / "expected.bin")
+    shutil.copyfile(probe, output / "bootpolicy-probe")
+    for case, status, code in (("early", "violation", 1), ("fixed", "verified", 0)):
+        buildfile = f"startup-order-{case}.build"
+        shutil.copyfile(FIXTURES / buildfile, output / buildfile)
+        image = output / f"{case}.ifs"
+        report = output / f"{case}.json"
+        run([sdk["mkifs"], "-nn", buildfile, image.name], output, output / f"{case}.mkifs.log")
+        command = [
+            sys.executable, "-m", "qnx_guard", "--image", str(image), "--expected-policy-bin",
+            str(output / "expected.bin"), "--check-image-startup", "--format", "json", "--out", str(report),
+        ]
+        run(command, ROOT, output / f"{case}.lens.log", allowed=(code,))
+        observed = json.loads(report.read_text(encoding="utf-8"))
+        policy = observed["image_verification"]
+        startup = observed["image_startup"]
+        order = [event["kind"] for event in startup["evidence"]]
+        expected_order = ["typed_launch", "default_push"] if case == "early" else ["default_push", "typed_launch"]
+        if (
+            (policy["status"], policy["expected_sha256"], policy["embedded_sha256"])
+            != ("matched", approved_hash, approved_hash)
+            or (startup["status"], startup["exit_code"], order) != (status, code, expected_order)
+        ):
+            raise LabError(f"Unexpected compiled startup control for {case}. See {report}")
+        print(f"startup/{image.name}: policy matched; startup order {status} (exit {code})", flush=True)
+        results[case] = {
+            "report": report.name, "exit_code": code, "startup_status": status, "evidence": startup["evidence"],
+            "image_sha256": sha256(image), "policy_sha256": approved_hash,
+        }
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Run the Windows QNX SDK and WSL QEMU codelab checks.")
     parser.add_argument("--output", type=Path, help="new results directory (default: a fresh directory under reports)")
+    parser.add_argument("--host-only", action="store_true", help="build and inspect with the QNX SDK without WSL or guest replay")
     parser.add_argument("--wsl-distro", default="Ubuntu", help="WSL distribution with QEMU support (default: Ubuntu)")
     parser.add_argument("--qemu-root", help="absolute WSL path to an extracted Ubuntu QEMU sysroot; defaults to system packages")
     parser.add_argument("--boot-timeout", type=int, default=25, help="QEMU timeout in seconds per guest (default: 25)")
@@ -325,7 +410,10 @@ def main() -> int:
         parser.error(f"cannot create a fresh results directory: {exc}")
 
     print(f"Lab evidence: {output}", flush=True)
-    summary: dict = {"status": "failed", "host": {}, "uefi": {}}
+    summary: dict = {
+        "status": "failed", "scope": "host_only" if args.host_only else "host_and_guest",
+        "host": {}, "uefi": {}, "startup": {},
+    }
     try:
         sdk = {}
         for tool in SDK_TOOLS:
@@ -333,11 +421,15 @@ def main() -> int:
             if path is None:
                 raise LabError(f"{tool}.exe is unavailable. Activate your licensed QNX SDP environment and try again.")
             sdk[tool] = path
-        if shutil.which("wsl.exe") is None:
-            raise LabError("wsl.exe is unavailable. Install WSL with Ubuntu and QEMU support.")
         hashes = host_checks(output / "host", sdk, summary["host"])
         summary["compiled_policy_sha256"] = hashes
-        uefi_checks(output / "uefi", sdk, args, hashes, summary["uefi"])
+        uefi_checks(output / "uefi", sdk, hashes, summary["uefi"])
+        startup_controls(
+            output / "startup", sdk, output / "host" / "expected.bin",
+            output / "uefi" / "expected" / "bootpolicy-probe", summary["startup"],
+        )
+        if not args.host_only:
+            replay_uefi_guests(output / "uefi", args, summary["uefi"])
         summary["status"] = "passed"
     except (LabError, OSError, ValueError, KeyError, subprocess.TimeoutExpired) as exc:
         summary["error"] = str(exc)
@@ -350,8 +442,12 @@ def main() -> int:
             }
         print(f"FAIL: {exc}", file=sys.stderr)
     (output / "summary.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+    (output / "summary.html").write_text(render_lab_report(summary) + "\n", encoding="utf-8")
     if summary["status"] == "passed":
-        print("PASS: three IFS checks and both QNX guests verified.")
+        if args.host_only:
+            print("PASS: policy and startup checks verified on the host. Guest replay was skipped.")
+        else:
+            print("PASS: policy and startup checks and both QNX guests verified.")
         return 0
     return 1
 

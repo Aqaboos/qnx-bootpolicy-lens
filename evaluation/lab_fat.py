@@ -1,0 +1,149 @@
+"""Read the fixed EFI path from the lab's 16 MiB raw FAT12 boot disk."""
+
+from pathlib import Path
+from struct import unpack_from
+
+
+_SECTOR_SIZE = 512
+_DISK_SIZE = 16 * 1024 * 1024
+_ENTRY_SIZE = 32
+_BOOT_PATH = (
+    ("EFI", b"EFI        ", True),
+    ("EFI/BOOT", b"BOOT       ", True),
+    ("EFI/BOOT/BOOTX64.EFI", b"BOOTX64 EFI", False),
+)
+
+
+def _invalid(reason: str) -> ValueError:
+    return ValueError(f"Invalid lab FAT12 disk: {reason}")
+
+
+class _Volume:
+    def __init__(self, image: bytes):
+        self.image = memoryview(image)
+        sector_size = unpack_from("<H", image, 11)[0]
+        sectors_per_cluster = image[13]
+        reserved_sectors = unpack_from("<H", image, 14)[0]
+        fat_count = image[16]
+        root_entries, sectors = unpack_from("<HH", image, 17)
+        fat_sectors = unpack_from("<H", image, 22)[0]
+        hidden_sectors, large_sectors = unpack_from("<II", image, 28)
+        if (
+            image[510:512] != b"\x55\xaa"
+            or sector_size != _SECTOR_SIZE
+            or sectors != _DISK_SIZE // _SECTOR_SIZE
+            or hidden_sectors != 0
+            or large_sectors != 0
+            or fat_count != 2
+            or image[21] != 0xF8
+        ):
+            raise _invalid("expected the lab's raw, unpartitioned volume")
+        if sectors_per_cluster not in (1, 2, 4, 8, 16, 32, 64):
+            raise _invalid("unsupported cluster size")
+
+        root_size = root_entries * _ENTRY_SIZE
+        if not reserved_sectors or not fat_sectors or not root_size or root_size % _SECTOR_SIZE:
+            raise _invalid("invalid reserved, FAT, or root directory size")
+        fat_start = reserved_sectors * _SECTOR_SIZE
+        fat_size = fat_sectors * _SECTOR_SIZE
+        second_fat = fat_start + fat_size
+        root_start = second_fat + fat_size
+        self.data_start = root_start + root_size
+        self.cluster_size = sectors_per_cluster * _SECTOR_SIZE
+        cluster_count = (_DISK_SIZE - self.data_start) // self.cluster_size
+        self.last_cluster = cluster_count + 1
+        if not 2 <= self.last_cluster < 0xFF0:
+            raise _invalid("geometry is outside supported FAT12 cluster bounds")
+        if self.last_cluster * 3 // 2 + 2 > fat_size:
+            raise _invalid("FAT is too short for the declared data clusters")
+
+        self.fat = self.image[fat_start:second_fat]
+        if self.fat[:3] != b"\xf8\xff\xff":
+            raise _invalid("invalid FAT media and reserved entries")
+        if self.fat != self.image[second_fat:root_start]:
+            raise _invalid("FAT copies disagree")
+        self.root = self.image[root_start:self.data_start]
+
+    def chain(self, first: int, used: set[int], label: str) -> tuple[memoryview, ...]:
+        cluster = first
+        pieces = []
+        while True:
+            if not 2 <= cluster <= self.last_cluster:
+                raise _invalid(f"{label} uses invalid cluster 0x{cluster:03x}")
+            if cluster in used:
+                raise _invalid(f"{label} has a loop or shared cluster at 0x{cluster:03x}")
+            used.add(cluster)
+
+            start = self.data_start + (cluster - 2) * self.cluster_size
+            pieces.append(self.image[start:start + self.cluster_size])
+            # Two successive FAT12 entries share three bytes.
+            pair = unpack_from("<H", self.fat, cluster * 3 // 2)[0]
+            cluster = pair >> 4 if cluster % 2 else pair & 0xFFF
+            if cluster >= 0xFF8:
+                return tuple(pieces)
+
+
+def _directory_records(sections: tuple[memoryview, ...]):
+    for section in sections:
+        for offset in range(0, len(section), _ENTRY_SIZE):
+            record = section[offset:offset + _ENTRY_SIZE]
+            if record[0] == 0:
+                return
+            if record[0] != 0xE5:
+                yield record
+
+
+def _find_entry(
+    sections: tuple[memoryview, ...], short_name: bytes, label: str, directory: bool,
+) -> tuple[int, int]:
+    match = None
+    for record in _directory_records(sections):
+        attributes = record[11]
+        if attributes == 0x0F:
+            raise _invalid(f"long filenames are unsupported while locating {label}")
+        name = bytes(record[:11])
+        if name.upper() != short_name:
+            continue
+        if match is not None or name != short_name:
+            raise _invalid(f"{label} has an ambiguous or noncanonical directory entry")
+        expected_kind = 0x10 if directory else 0
+        if attributes & 0xD8 != expected_kind or unpack_from("<H", record, 20)[0]:
+            raise _invalid(f"{label} has an invalid directory entry")
+        first, size = unpack_from("<HI", record, 26)
+        if directory and size:
+            raise _invalid(f"{label} directory entry has a nonzero file size")
+        match = first, size
+    if match is None:
+        raise _invalid(f"{label} is missing")
+    return match
+
+
+def read_lab_boot_efi(disk: Path, *, expected_size: int) -> bytes:
+    """Return EFI/BOOT/BOOTX64.EFI bytes from a disk generated by this lab.
+
+    Checks both FAT copies and the selected path's directory and cluster chains.
+    Rejects unsupported layouts and incomplete or ambiguous entries with ValueError.
+    """
+    if not 0 < expected_size < _DISK_SIZE:
+        raise _invalid("expected EFI size is outside the disk bounds")
+    try:
+        with disk.open("rb") as handle:
+            image = handle.read(_DISK_SIZE + 1)
+    except OSError as exc:
+        raise ValueError(f"Could not read lab FAT12 disk {disk}: {exc}") from exc
+    if len(image) != _DISK_SIZE:
+        raise _invalid(f"expected exactly {_DISK_SIZE} bytes")
+
+    volume = _Volume(image)
+    sections = (volume.root,)
+    used: set[int] = set()
+    for label, short_name, directory in _BOOT_PATH:
+        first, size = _find_entry(sections, short_name, label, directory)
+        if not directory and size != expected_size:
+            raise _invalid(f"{label} has {size} bytes, expected {expected_size}")
+        sections = volume.chain(first, used, label)
+
+    needed_clusters = (expected_size + volume.cluster_size - 1) // volume.cluster_size
+    if len(sections) != needed_clusters:
+        raise _invalid(f"{label} cluster chain has {len(sections)} clusters, expected {needed_clusters}")
+    return b"".join(sections)[:expected_size]

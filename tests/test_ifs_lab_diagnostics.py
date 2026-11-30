@@ -40,7 +40,7 @@ class WslDiagnosticsTests(unittest.TestCase):
             results.update({"stale": {"exit_code": 1}, "fixed": {"exit_code": 0}, "missing": {"exit_code": 1}})
             return {"stale": "stale-hash", "expected": "approved-hash"}
 
-        def uefi_checks(output, _sdk, _args, _hashes, results):
+        def replay_uefi_guests(output, _args, results):
             case = output / "stale"
             case.mkdir(parents=True)
             results["stale"] = {"image": {"status": "mismatch"}}
@@ -54,7 +54,9 @@ class WslDiagnosticsTests(unittest.TestCase):
                 patch.object(ifs_lab.sys, "argv", ["ifs_lab.py", "--output", str(output)]),
                 patch.object(ifs_lab.shutil, "which", return_value="tool.exe"),
                 patch.object(ifs_lab, "host_checks", side_effect=host_checks),
-                patch.object(ifs_lab, "uefi_checks", side_effect=uefi_checks),
+                patch.object(ifs_lab, "uefi_checks"),
+                patch.object(ifs_lab, "startup_controls"),
+                patch.object(ifs_lab, "replay_uefi_guests", side_effect=replay_uefi_guests),
                 patch.object(ifs_lab.subprocess, "run", return_value=command_result(WINDOWS_FAILURE, DENIED.encode("utf-16-le"))),
                 contextlib.redirect_stdout(stdout),
                 contextlib.redirect_stderr(stderr),
