@@ -29,6 +29,8 @@ python -m qnx_guard --policy examples\secure.policy --verify-policy --format tex
 
 You can also pass the trusted executable with `--secpolcompile-exe`. The verification is optional. The report distinguishes compiler acceptance, rejection, license errors, and a missing or failed compiler; it does not claim the image builds or boots. Compiler diagnostics are not copied into reports.
 
+On Windows, licensed QNX SDP 8.0 Stable Build 141 compiled `examples/secure.policy` into a 368-byte binary. BootPolicy Lens ran the same compiler through `--verify-policy` and reported `accepted` with return code `0`. QNX image building and target enforcement remain unverified. [Licensed SDK validation and reproduction steps](docs/sdk-validation.md).
+
 Exit code `1` means a finding met `--fail-on` (default: high) or the QNX compiler rejected the policy. Exit code `2` means a command or file error, or that requested compiler verification could not complete. Use `--profile development` when inspecting a generation image and `--fail-on none` for a report-only scan.
 
 JSON reports omit complete input file contents by default. Add `--include-source` only when you intend to share the full buildfile or policy text. Findings and startup policy bindings include evidence excerpts. The startup timeline includes complete recognized command lines even when no findings match. All report formats may contain file paths or command arguments, so review them for secrets before sharing.
@@ -48,7 +50,7 @@ python -m unittest discover -s tests -q
 python -m evaluation.run --strict
 ```
 
-The current suite has 66 passing tests. The [synthetic evaluation](evaluation/README.md) has 43 scored original excerpts with 25 labeled rule occurrences. The scanner detected all 25 and emitted no unmatched rules on that corpus. Three uncertainty probes are excluded from those counts. These numbers describe results on the supplied excerpts. Validation with a licensed QNX SDP 8.0 compiler and a built or running image is pending.
+The current suite has 66 passing tests. The [synthetic evaluation](evaluation/README.md) has 43 scored original excerpts with 25 labeled rule occurrences. The scanner detected all 25 and emitted no unmatched rules on that corpus. Three uncertainty probes are excluded from those counts. These numbers describe results on the supplied excerpts.
 
 The [official BSP source evaluation](evaluation/OFFICIAL_BSP.md) downloads and verifies two pinned QNX SDP 8.0 Raspberry Pi buildfiles, then runs the host analyzer on their unmodified startup text. It reports 11 recognized events and zero findings for Pi 4, and six events and zero findings for Pi 5. Two edited Pi 4 text controls show how moving a policy push changes the startup-order finding. A third control labels the existing `random` launch with `random_t` and verifies the links to a declaration and `/dev/random` attachment rule in an original test policy. Run `python -m evaluation.official_bsp` to reproduce the static check. The [codelab](docs/codelab.md) walks through the review workflow.
 

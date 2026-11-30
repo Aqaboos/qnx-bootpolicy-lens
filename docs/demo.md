@@ -43,6 +43,6 @@ python -m qnx_guard --buildfile examples/secure.build --policy examples/secure.p
 
 ## 2:15–2:30 — Reproduce the workflow
 
-**Show:** The repository README and the codelab link.
+**Show:** The codelab link and the [licensed compiler results](sdk-validation.md).
 
-**Say:** “Run the source examples with Python or install the `bootpolicy-lens` command. The codelab walks through the review, and SARIF output can carry findings into CI. The demo uses static inputs. Licensed compiler and target boot validation are still pending.”
+**Say:** “Run the source examples with Python or install the `bootpolicy-lens` command. After recording the Windows demo, we compiled the included secure policy with licensed QNX SDP 8.0, and BootPolicy Lens also reported it accepted. Image building and target boot remain unverified.”
