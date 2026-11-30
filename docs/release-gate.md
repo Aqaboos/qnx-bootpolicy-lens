@@ -30,6 +30,8 @@ Relative paths start in the manifest directory. The entry expects a raw IFS or a
 
 The compiled order check is enabled by default. An entry with a different startup architecture can set `"check_startup": false` for a policy-byte check. Arrange a separate order check for those targets.
 
+You can set `"expected_policy_id": "800006a5"` on a target when its release approval specifies an immutable ID. The host gate carries this pin into the report. Use it when you [verify a captured QNX boot](verify-boot.md).
+
 ## Run the gate
 
 From a Windows SDK Command Prompt where the installed `bootpolicy-lens` and native `dumpifs` are available:

@@ -15,12 +15,13 @@ from typing import Sequence
 
 from .image_startup import inspect_image_startup
 from .reports import terminal_safe
-from .sdk import _sha256, discover_dumpifs, verify_image
+from .sdk import _sha256, discover_dumpifs, normalize_immutable_policy_id, verify_image
 
 
 _MANIFEST_LIMIT = 256 * 1024
 _TARGET_LIMIT = 32
-_TARGET_KEYS = {"name", "image", "approved_policy", "approved_sha256", "check_startup"}
+_REQUIRED_KEYS = {"name", "image", "approved_policy", "approved_sha256"}
+_TARGET_KEYS = _REQUIRED_KEYS | {"check_startup", "expected_policy_id"}
 _STATUS = {0: "passed", 1: "failed", 2: "incomplete"}
 
 
@@ -35,6 +36,7 @@ class ReleaseTarget:
     approved_policy: Path
     approved_sha256: str
     check_startup: bool
+    expected_policy_id: str | None
 
 
 def _unique_keys(pairs: list[tuple[str, object]]) -> dict[str, object]:
@@ -84,10 +86,9 @@ def _read_manifest(path: Path) -> list[ReleaseTarget]:
     result = []
     names = set()
     for index, target in enumerate(targets, start=1):
-        required = _TARGET_KEYS - {"check_startup"}
-        if not isinstance(target, dict) or not required <= target.keys() <= _TARGET_KEYS:
+        if not isinstance(target, dict) or not _REQUIRED_KEYS <= target.keys() <= _TARGET_KEYS:
             raise ManifestError(f"Target {index} must contain name, image, approved_policy and "
-                                "approved_sha256, with optional check_startup.")
+                                "approved_sha256, with optional check_startup and expected_policy_id.")
         name = target["name"]
         if (not isinstance(name, str) or not 1 <= len(name) <= 80 or name != name.strip()
                 or not name.isprintable()):
@@ -101,11 +102,17 @@ def _read_manifest(path: Path) -> list[ReleaseTarget]:
             raise ManifestError(f"{name!r} approved_sha256 must be a 64-digit SHA-256 hex value.")
         if not isinstance(check_startup, bool):
             raise ManifestError(f"{name!r} check_startup must be true or false.")
+        expected_id = None
+        if "expected_policy_id" in target:
+            try:
+                expected_id = normalize_immutable_policy_id(target["expected_policy_id"])
+            except ValueError as exc:
+                raise ManifestError(f"{name!r} expected_policy_id is invalid. {exc}") from exc
         result.append(ReleaseTarget(
             name,
             _artifact_path(path.parent, target["image"], "image"),
             _artifact_path(path.parent, target["approved_policy"], "approved_policy"),
-            digest.lower(), check_startup,
+            digest.lower(), check_startup, expected_id,
         ))
     return result
 
@@ -137,6 +144,8 @@ def _check_target(target: ReleaseTarget, dumpifs: Path | None) -> dict:
         "approved_policy": str(target.approved_policy), "check_startup": target.check_startup,
         "approved_reference": reference, "image_verification": None, "image_startup": None,
     }
+    if target.expected_policy_id is not None:
+        response["expected_policy_id"] = target.expected_policy_id
     exit_code = 0
     try:
         reference_identity = _identity(target.approved_policy)
@@ -233,6 +242,8 @@ def _render_text(report: dict) -> str:
         ])
         if "image_sha256" in target:
             lines.append(f"  Image SHA-256 {target['image_sha256']}")
+        if "expected_policy_id" in target:
+            lines.append(f"  Expected active policy ID {target['expected_policy_id']}")
         for title, key in (
             ("Reference pin", "approved_reference"),
             ("Packaged policy", "image_verification"),

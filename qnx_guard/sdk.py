@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -24,6 +25,13 @@ _LICENSE_ERRORS = {
     132: "The QNX license is not activated.",
     133: "The QNX license server could not be reached.",
 }
+
+
+def normalize_immutable_policy_id(value: object) -> str:
+    """Validate a QNX policy ID with the immutable bit set."""
+    if not isinstance(value, str) or not re.fullmatch(r"[89a-fA-F][0-9a-fA-F]{7}", value):
+        raise ValueError("The approved policy ID must be eight hex digits with its immutable bit set.")
+    return value.lower()
 
 
 def discover_compiler() -> Path | None:

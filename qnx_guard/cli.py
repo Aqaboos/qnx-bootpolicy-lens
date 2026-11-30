@@ -20,7 +20,7 @@ def parser() -> argparse.ArgumentParser:
     result = argparse.ArgumentParser(
         prog="bootpolicy-lens",
         description="Review QNX OS 8.0 deployment inputs on a host computer.",
-        epilog="Use bootpolicy-lens release --help to check multiple built images in one release job.",
+        epilog="Use release --help for multiple images, or verify-boot --help for recorded QNX boot evidence.",
     )
     result.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     result.add_argument("--buildfile", action="append", type=Path, default=[], help="mkifs buildfile (repeatable)")
@@ -77,6 +77,10 @@ def main(argv: list[str] | None = None) -> int:
         from .release_gate import release_main
 
         return release_main(argv[1:])
+    if argv[:1] == ["verify-boot"]:
+        from .boot_receipt import boot_receipt_main
+
+        return boot_receipt_main(argv[1:])
     argument_parser = parser()
     args = argument_parser.parse_args(argv)
     if args.include_source and args.format != "json":

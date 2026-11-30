@@ -160,6 +160,7 @@ class ReleaseGateTests(unittest.TestCase):
             json.dumps({"version": True, "targets": [self.target()]}),
             json.dumps({"version": 1, "targets": [self.target(name="Board"), self.target(name="BOARD")]}),
             json.dumps({"version": 1, "targets": [self.target(check_startup="true")]}),
+            json.dumps({"version": 1, "targets": [self.target(expected_policy_id="000006a5")]}),
             json.dumps({"version": 1, "targets": [self.target(undeclared=False)]}),
             json.dumps({"version": 1, "targets": [self.target(approved_sha256="abc")]}),
             json.dumps({"version": 1, "targets": [self.target(image="file\0name")]}),
@@ -182,6 +183,12 @@ class ReleaseGateTests(unittest.TestCase):
                 self.assertEqual((exit_code, output, policy_calls, startup_calls), (2, "", 0, 0))
                 self.assertIn("overwrite an input file", error)
                 self.assertEqual(path.read_bytes(), before)
+
+    def test_optional_immutable_id_is_carried_into_release_report(self):
+        self.create_manifest(self.target(expected_policy_id="800006A5"))
+        exit_code, output, errors, _, _ = self.run_release()
+        self.assertEqual((exit_code, errors), (0, ""))
+        self.assertEqual(json.loads(output)["targets"][0]["expected_policy_id"], "800006a5")
 
     def test_output_refuses_hard_link_alias_of_image(self):
         self.create_manifest(self.target())
