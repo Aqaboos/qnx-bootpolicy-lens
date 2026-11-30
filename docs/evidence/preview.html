@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BootPolicy Lens · QNX guest evidence</title><style>
+:root{color-scheme:dark;background:#09151e;color:#edf4f9;font:16px/1.55 system-ui,sans-serif}
+*{box-sizing:border-box}body{margin:0}main{max-width:69rem;margin:auto;padding:clamp(1.1rem,5vw,4rem)}
+header,section{margin-bottom:2rem}.product{color:#8de3ce;font-weight:650;margin:0}
+h1{font-size:clamp(2rem,6vw,3.3rem);line-height:1.1;margin:.35rem 0 1rem}
+h2{font-size:1.35rem}h3{line-height:1.35;margin:0 0 .75rem}
+.source,dt{color:#b4c8d5}code{overflow-wrap:anywhere}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem}
+article{border:1px solid #2d4353;border-radius:.8rem;background:#10232f;padding:1.1rem}
+dl{display:grid;gap:.25rem;margin:0}dd{margin:0 0 .65rem}
+.allowed{color:#a0ead2}.denied{color:#f5b7aa}
+details{padding-top:.75rem;border-top:1px solid #2d4353}summary{cursor:pointer;color:#9bdbff}
+summary:focus-visible{outline:2px solid #9bdbff;outline-offset:3px}
+pre{overflow:auto;max-height:24rem;white-space:pre-wrap;overflow-wrap:anywhere;font-size:.82rem}
+@media(max-width:43rem){.grid{grid-template-columns:1fr}}
+</style></head><body><main><header><p class="product">BootPolicy Lens</p><h1>Recorded QNX 8.0 guest results</h1>
+<p>Both policy revisions compile. The stale release denies the current device path and allows the retired path.
+The approved release reverses those decisions on both emulated architectures.</p>
+<p class="source">Tested source revision <code>70091c8c000e5cc39bcf6e1d82f66f0eb66ef7fc</code></p></header>
+<section><h2>Same active policy ID, different policy bytes</h2><div class="grid"><article><h3>Stale policy · exit 1</h3><dl><dt>Immutable active policy ID</dt><dd><code>800006a5</code></dd><dt>Policy file SHA-256 · mismatch</dt><dd><code>002c51b6924fcfe1b3c23d5bda0f15f4892e0702fd7e2b44858f451b7bd687c7</code></dd><dt>Current device path</dt><dd><code>/dev/bootpolicy-lab</code> denied</dd></dl><details><summary>Read serial transcript</summary><pre>[2J[01;01H[=3h[2J[01;01H[2J[01;01H[=3h[2J[01;01HBdsDxe: loading Boot0001 &quot;UEFI QEMU HARDDISK QM00001 &quot; from PciRoot(0x0)/Pci(0x1F,0x2)/Sata(0x0,0xFFFF,0x0)
+BdsDxe: starting Boot0001 &quot;UEFI QEMU HARDDISK QM00001 &quot; from PciRoot(0x0)/Pci(0x1F,0x2)/Sata(0x0,0xFFFF,0x0)
+
+UEFI boot
+
+System behaves poorly without PCID support.
+overriding mask for controller 2, vector_base 0
+BOOTPOLICY_QNX_BOOTED
+QNX localhost 8.0.0 2026/10/30-09:10:05EDT x86pc x86_64
+BOOTPOLICY_POLICY_BEFORE
+policy id:0
+BOOTPOLICY_POLICY_AFTER
+policy id:800006a5 (immutable)
+BOOT_POLICY_V1 sha256=002c51b6924fcfe1b3c23d5bda0f15f4892e0702fd7e2b44858f451b7bd687c7 policy_id=800006a5
+BOOTPOLICY_PROBE attach /dev/bootpolicy-lab failed: Permission denied (13)
+BOOTPOLICY_PROBE attached /dev/bootpolicy-old
+BOOTPOLICY_PROBE_COMPLETE
+</pre></details></article><article><h3>Approved policy · exit 0</h3><dl><dt>Immutable active policy ID</dt><dd><code>800006a5</code></dd><dt>Policy file SHA-256 · matched</dt><dd><code>78b11928607d07e86ac5f031c186503784b188fc6abd36d44862f52aa60fe44c</code></dd><dt>Current device path</dt><dd><code>/dev/bootpolicy-lab</code> allowed</dd></dl><details><summary>Read serial transcript</summary><pre>[2J[01;01H[=3h[2J[01;01H[2J[01;01H[=3h[2J[01;01HBdsDxe: loading Boot0001 &quot;UEFI QEMU HARDDISK QM00001 &quot; from PciRoot(0x0)/Pci(0x1F,0x2)/Sata(0x0,0xFFFF,0x0)
+BdsDxe: starting Boot0001 &quot;UEFI QEMU HARDDISK QM00001 &quot; from PciRoot(0x0)/Pci(0x1F,0x2)/Sata(0x0,0xFFFF,0x0)
+
+UEFI boot
+
+System behaves poorly without PCID support.
+overriding mask for controller 2, vector_base 0
+BOOTPOLICY_QNX_BOOTED
+QNX localhost 8.0.0 2026/10/30-09:10:05EDT x86pc x86_64
+BOOTPOLICY_POLICY_BEFORE
+policy id:0
+BOOTPOLICY_POLICY_AFTER
+policy id:800006a5 (immutable)
+BOOT_POLICY_V1 sha256=78b11928607d07e86ac5f031c186503784b188fc6abd36d44862f52aa60fe44c policy_id=800006a5
+BOOTPOLICY_PROBE attached /dev/bootpolicy-lab
+BOOTPOLICY_PROBE attach /dev/bootpolicy-old failed: Permission denied (13)
+BOOTPOLICY_PROBE_COMPLETE
+</pre></details></article></div></section>
+<section><h2>Same approved policy, different startup order</h2>
+<article><dl><dt>Typed service before the push</dt><dd><code>on: Not supported (/proc/boot/bootpolicy-probe)</code></dd>
+<dt>Same service after the push</dt><dd><code>BOOTPOLICY_PROBE attached /dev/bootpolicy-lab</code></dd></dl><details><summary>Read serial transcript</summary><pre>[2J[01;01H[=3h[2J[01;01H[2J[01;01H[=3h[2J[01;01HBdsDxe: loading Boot0001 &quot;UEFI QEMU HARDDISK QM00001 &quot; from PciRoot(0x0)/Pci(0x1F,0x2)/Sata(0x0,0xFFFF,0x0)
+BdsDxe: starting Boot0001 &quot;UEFI QEMU HARDDISK QM00001 &quot; from PciRoot(0x0)/Pci(0x1F,0x2)/Sata(0x0,0xFFFF,0x0)
+
+UEFI boot
+
+System behaves poorly without PCID support.
+overriding mask for controller 2, vector_base 0
+BOOTPOLICY_QNX_BOOTED
+QNX localhost 8.0.0 2026/10/30-09:10:05EDT x86pc x86_64
+BOOTPOLICY_POLICY_BEFORE
+policy id:0
+BOOTORDER_EARLY_LAUNCH_BEGIN
+on: Not supported (/proc/boot/bootpolicy-probe)
+BOOTORDER_EARLY_LAUNCH_END
+BOOTPOLICY_POLICY_AFTER
+policy id:c6e87d98 (immutable)
+BOOTORDER_POST_PUSH_LAUNCH_BEGIN
+BOOTPOLICY_PROBE attached /dev/bootpolicy-lab
+BOOTORDER_POST_PUSH_LAUNCH_END
+BOOTPOLICY_PROBE_COMPLETE
+</pre></details></article></section>
+<section><h2>Resource-manager attachment decisions</h2><div class="grid"><article><h3>x86-64 · UEFI / Stale policy</h3><dl><dt class="allowed">Allowed</dt><dd><code>/dev/bootpolicy-old</code></dd><dt class="denied">Denied · errno 13</dt><dd><code>/dev/bootpolicy-lab</code></dd><dt>Policy ID after push</dt><dd><code>cb360af3 (immutable)</code></dd></dl><details><summary>Read serial transcript</summary><pre>[2J[01;01H[=3h[2J[01;01H[2J[01;01H[=3h[2J[01;01HBdsDxe: loading Boot0001 &quot;UEFI QEMU HARDDISK QM00001 &quot; from PciRoot(0x0)/Pci(0x1F,0x2)/Sata(0x0,0xFFFF,0x0)
+BdsDxe: starting Boot0001 &quot;UEFI QEMU HARDDISK QM00001 &quot; from PciRoot(0x0)/Pci(0x1F,0x2)/Sata(0x0,0xFFFF,0x0)
+
+UEFI boot
+
+System behaves poorly without PCID support.
+overriding mask for controller 2, vector_base 0
+BOOTPOLICY_QNX_BOOTED
+QNX localhost 8.0.0 2026/10/30-09:10:05EDT x86pc x86_64
+BOOTPOLICY_POLICY_BEFORE
+policy id:0
+BOOTPOLICY_POLICY_AFTER
+policy id:cb360af3 (immutable)
+BOOTPOLICY_PROBE attach /dev/bootpolicy-lab failed: Permission denied (13)
+BOOTPOLICY_PROBE attached /dev/bootpolicy-old
+BOOTPOLICY_PROBE_COMPLETE
+</pre></details></article><article><h3>x86-64 · UEFI / Approved policy</h3><dl><dt class="allowed">Allowed</dt><dd><code>/dev/bootpolicy-lab</code></dd><dt class="denied">Denied · errno 13</dt><dd><code>/dev/bootpolicy-old</code></dd><dt>Policy ID after push</dt><dd><code>c6e87d98 (immutable)</code></dd></dl><details><summary>Read serial transcript</summary><pre>[2J[01;01H[=3h[2J[01;01H[2J[01;01H[=3h[2J[01;01HBdsDxe: loading Boot0001 &quot;UEFI QEMU HARDDISK QM00001 &quot; from PciRoot(0x0)/Pci(0x1F,0x2)/Sata(0x0,0xFFFF,0x0)
+BdsDxe: starting Boot0001 &quot;UEFI QEMU HARDDISK QM00001 &quot; from PciRoot(0x0)/Pci(0x1F,0x2)/Sata(0x0,0xFFFF,0x0)
+
+UEFI boot
+
+System behaves poorly without PCID support.
+overriding mask for controller 2, vector_base 0
+BOOTPOLICY_QNX_BOOTED
+QNX localhost 8.0.0 2026/10/30-09:10:05EDT x86pc x86_64
+BOOTPOLICY_POLICY_BEFORE
+policy id:0
+BOOTPOLICY_POLICY_AFTER
+policy id:c6e87d98 (immutable)
+BOOTPOLICY_PROBE attached /dev/bootpolicy-lab
+BOOTPOLICY_PROBE attach /dev/bootpolicy-old failed: Permission denied (13)
+BOOTPOLICY_PROBE_COMPLETE
+</pre></details></article><article><h3>AArch64 · QEMU Virt / Stale policy</h3><dl><dt class="allowed">Allowed</dt><dd><code>/dev/bootpolicy-old</code></dd><dt class="denied">Denied · errno 13</dt><dd><code>/dev/bootpolicy-lab</code></dd><dt>Policy ID after push</dt><dd><code>cb360af3</code></dd></dl><details><summary>Read serial transcript</summary><pre>no clock-frequency property in FDT!
+Hypervisor support disabled
+MMU: 16-bit ASID 44-bit PA TCR_EL1=00000014b5183519
+FOUND GICv3
+FOUND GICv3 ITS
+ARM GIC-500 r0p0, arch v3.0 detected
+No SPI intrinfo. Add default entry for 32 -&gt; 287 vectors, Ok
+cpu0: MPIDR=0000000080000000
+cpu0: MIDR=411fd070 Cortex-A57 r1p0
+cpu0: CWG=4 ERG=4 Dminline=4 Iminline=4 PIPT
+cpu0: CLIDR=a200023 LoUU=1 LoC=2 LoUIS=1
+cpu0: L1 Icache 48K linesz=64 set/way=256/3
+cpu0: L1 Dcache 32K linesz=64 set/way=128/4
+cpu0: L2 Unified 2048K linesz=64 set/way=2048/16
+** CPU 0 PE is not awake
+Loading IFS...done
+
+System page at phys:0000000040014000 user:ffffff8040234000 kern:ffffff8040231000
+Starting next program at vffffff80600734d0
+BOOTPOLICY_QNX_BOOTED
+QNX localhost 8.0.0 2026/10/30-09:09:47EDT QEMU_virt aarch64le
+BOOTPOLICY_POLICY_BEFORE
+policy id:0
+BOOTPOLICY_POLICY_AFTER
+policy id:cb360af3 (immutable)
+BOOTPOLICY_PROBE attach /dev/bootpolicy-lab failed: Permission denied (13)
+BOOTPOLICY_PROBE attached /dev/bootpolicy-old
+BOOTPOLICY_PROBE_COMPLETE
+</pre></details></article><article><h3>AArch64 · QEMU Virt / Approved policy</h3><dl><dt class="allowed">Allowed</dt><dd><code>/dev/bootpolicy-lab</code></dd><dt class="denied">Denied · errno 13</dt><dd><code>/dev/bootpolicy-old</code></dd><dt>Policy ID after push</dt><dd><code>c6e87d98</code></dd></dl><details><summary>Read serial transcript</summary><pre>no clock-frequency property in FDT!
+Hypervisor support disabled
+MMU: 16-bit ASID 44-bit PA TCR_EL1=00000014b5183519
+FOUND GICv3
+FOUND GICv3 ITS
+ARM GIC-500 r0p0, arch v3.0 detected
+No SPI intrinfo. Add default entry for 32 -&gt; 287 vectors, Ok
+cpu0: MPIDR=0000000080000000
+cpu0: MIDR=411fd070 Cortex-A57 r1p0
+cpu0: CWG=4 ERG=4 Dminline=4 Iminline=4 PIPT
+cpu0: CLIDR=a200023 LoUU=1 LoC=2 LoUIS=1
+cpu0: L1 Icache 48K linesz=64 set/way=256/3
+cpu0: L1 Dcache 32K linesz=64 set/way=128/4
+cpu0: L2 Unified 2048K linesz=64 set/way=2048/16
+** CPU 0 PE is not awake
+Loading IFS...done
+
+System page at phys:0000000040014000 user:ffffff8040234000 kern:ffffff8040231000
+Starting next program at vffffff80600734d0
+BOOTPOLICY_QNX_BOOTED
+QNX localhost 8.0.0 2026/10/30-09:09:47EDT QEMU_virt aarch64le
+BOOTPOLICY_POLICY_BEFORE
+policy id:0
+BOOTPOLICY_POLICY_AFTER
+policy id:c6e87d98 (immutable)
+BOOTPOLICY_PROBE attached /dev/bootpolicy-lab
+BOOTPOLICY_PROBE attach /dev/bootpolicy-old failed: Permission denied (13)
+BOOTPOLICY_PROBE_COMPLETE
+</pre></details></article></div></section>
+</main></body></html>

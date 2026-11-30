@@ -1,15 +1,15 @@
-# BootPolicy Lens demo · 2 minutes 6 seconds
+# BootPolicy Lens 0.3 demo · 1 minute 57 seconds
 
-The demo follows two valid QNX policies from source to the built image and then to their observed permissions in QEMU. It uses recorded Windows SDK and CLI output, local HTML reports, output from the [one-command codelab](codelab.md#run-the-full-lab-in-one-command), and the actual guest serial results. The closing card pins the tested revision. English captions accompany the AI-generated narration.
+The review cut uses recorded commands, an actual codelab report, and excerpts from seven QNX 8.0 guest transcripts. The closing card identifies the tested source revision. [Recorded evidence and exact replay](evidence/README.md).
 
 | Time | What the demo shows |
 | --- | --- |
-| 0:00–0:14 | Both policy revisions compile. The stale revision allows the retired device path and the approved revision allows the current path. |
-| 0:14–0:27 | QNX SDP 8.0 builds both x86-64 UEFI images with the same startup code and native probe. |
-| 0:27–0:53 | `--image` compares the approved policy with the file packaged at `/proc/boot/secpol.bin`. The stale image returns `mismatch` and exit `1`. The rebuilt image returns `matched` and exit `0`. |
-| 0:53–1:03 | Each EFI file read from the FAT disk matches the one BootPolicy Lens checked on Windows. |
-| 1:03–1:21 | Both QNX 8.0 guests activate their packaged policy. The same native probe observes opposite attachment decisions for the current and retired paths. |
-| 1:21–1:49 | The separate source-review example shows a startup-order finding and traces a service type to its path grants. The HTML image report displays both compared digests. |
-| 1:49–2:06 | The codelab command, host exits, guest checks, and tested source revision show how to reproduce the evidence. |
+| 0:00–0:14 | Two QNX guests report the same immutable policy ID and make opposite decisions about the current device path. |
+| 0:14–0:32 | The native observer's policy file hashes and `verify-boot` exits distinguish the stale and approved policies. |
+| 0:32–0:52 | One release manifest rejects early x86-64 startup and stale ARM64 packaging. The corrected candidates pass with the same approval pins. |
+| 0:52–1:08 | An x86-64 guest refuses the typed service before policy activation and attaches the same path after the push. |
+| 1:08–1:24 | Actual x86-64 and ARM64 permission decisions on native Windows QEMU. |
+| 1:24–1:43 | One-command codelab, Windows host-only option, and offline verification of the captured records. |
+| 1:43–1:57 | Source and codelab links pinned to the tested revision. |
 
-The target results describe two device-path attachments in the emulated lab. [Target setup and raw output excerpts](target-validation.md).
+The [2:06 public baseline demo](https://youtu.be/8AkbEBG4CqQ) covers x86-64 policy packaging and replay at revision `7b95215`.

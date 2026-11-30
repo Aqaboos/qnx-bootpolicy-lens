@@ -1,0 +1,169 @@
+{
+  "version": 1,
+  "source_revision": "70091c8c000e5cc39bcf6e1d82f66f0eb66ef7fc",
+  "runs": {
+    "x86_64": {
+      "guest_backend": "windows_qemu",
+      "host": {
+        "stale": {
+          "status": "mismatch",
+          "exit_code": 1,
+          "image_sha256": "0a2163640d1237e1745c610e6ed1b662bbb65ddb9d70a59dce6340c53331985d"
+        },
+        "fixed": {
+          "status": "matched",
+          "exit_code": 0,
+          "image_sha256": "37651568ae536bc0ddb8d420e8dd8bbfba5c6cefa595bd59aa384d93cdc98e35"
+        },
+        "missing": {
+          "status": "missing",
+          "exit_code": 1,
+          "image_sha256": "03ec3e2aa25af41a15b0a2f890c3b7da9bba35d4e793da395c3b6161554e37fa"
+        }
+      },
+      "compiled_policy_sha256": {
+        "stale": "cad14e51fba053d5cb2aa599a1fa3064c971c3d5b323ce728875556eba4bcc58",
+        "expected": "c2c7de38126b8a980e713857dd9747f17e66afd260c0fab13ee9dfef32f87335"
+      },
+      "cases": {
+        "stale": {
+          "qnx_uname": "QNX localhost 8.0.0 2026/10/30-09:10:05EDT x86pc x86_64",
+          "before_policy": "0",
+          "after_policy": "cb360af3 (immutable)",
+          "allowed_path": "/dev/bootpolicy-old",
+          "denied_path": "/dev/bootpolicy-lab",
+          "denied_errno": 13,
+          "serial_log": "x86_64-stale.txt",
+          "checked_efi_sha256": "82c2751dbe9b4472053ebf3798038fcab70cb206359575affd016bef4daf743d",
+          "efi_from_disk_sha256": "82c2751dbe9b4472053ebf3798038fcab70cb206359575affd016bef4daf743d",
+          "boot_disk_sha256": "c250e718106c36d08886cbde1ba10b86699ae9a323b8bd46f31fac01826c9811",
+          "packaged_probe_sha256": "a74d772bf842202e95d99fbb2780bbdd9f55ef195856e5f2624a3a116d5002fb",
+          "serial_sha256": "5a5a9e44512b59ad83a5745033cc6298270debc9bbb51a012038f27d00b1e580"
+        },
+        "expected": {
+          "qnx_uname": "QNX localhost 8.0.0 2026/10/30-09:10:05EDT x86pc x86_64",
+          "before_policy": "0",
+          "after_policy": "c6e87d98 (immutable)",
+          "allowed_path": "/dev/bootpolicy-lab",
+          "denied_path": "/dev/bootpolicy-old",
+          "denied_errno": 13,
+          "serial_log": "x86_64-expected.txt",
+          "checked_efi_sha256": "12bce354fbe533962223fd4d1d1d79e074dccc4bb7d8d952d8d335d595c3462b",
+          "efi_from_disk_sha256": "12bce354fbe533962223fd4d1d1d79e074dccc4bb7d8d952d8d335d595c3462b",
+          "boot_disk_sha256": "2dc18cb1e031a1d68940c63bd9cee1155b1f4f24014a10dff5e4566c030b75c4",
+          "packaged_probe_sha256": "a74d772bf842202e95d99fbb2780bbdd9f55ef195856e5f2624a3a116d5002fb",
+          "serial_sha256": "2621365271d92f4076b98cce868de2f50a0265790f599a9e9f770ead2cfe6801"
+        }
+      }
+    },
+    "aarch64le": {
+      "guest_backend": "wsl_qemu",
+      "host": {
+        "stale": {
+          "status": "mismatch",
+          "exit_code": 1,
+          "image_sha256": "da73a3b31817054b920068e912bcd3bcc10baf6fba76f8ef676fb2ee71bc7484"
+        },
+        "expected": {
+          "status": "matched",
+          "exit_code": 0,
+          "image_sha256": "81d16802a3258829bb2cdccf15bafb30c2483757aab2448c7d96bf9f62b26284"
+        },
+        "missing": {
+          "status": "missing",
+          "exit_code": 1,
+          "image_sha256": "aad417ba4c094c936b798f1b6a3feb9121f96d9d866e9a96a9e97e6999010a20"
+        }
+      },
+      "compiled_policy_sha256": {
+        "stale": "cad14e51fba053d5cb2aa599a1fa3064c971c3d5b323ce728875556eba4bcc58",
+        "expected": "c2c7de38126b8a980e713857dd9747f17e66afd260c0fab13ee9dfef32f87335"
+      },
+      "cases": {
+        "stale": {
+          "qnx_uname": "QNX localhost 8.0.0 2026/10/30-09:09:47EDT QEMU_virt aarch64le",
+          "before_policy": "0",
+          "after_policy": "cb360af3",
+          "after_policy_immutable": true,
+          "allowed_path": "/dev/bootpolicy-old",
+          "denied_path": "/dev/bootpolicy-lab",
+          "denied_errno": 13,
+          "serial_log": "aarch64le-stale.txt",
+          "checked_ifs_sha256": "da73a3b31817054b920068e912bcd3bcc10baf6fba76f8ef676fb2ee71bc7484",
+          "packaged_probe_sha256": "2bd089aaa2f72c41790e2b3a2e50ecbccde413d32a0cf5b086725b3914275d57",
+          "serial_sha256": "2337d3d06b4ef4bebaa853fd7584ebff1824e4ec8fe5cefb4282f0825ac7bc70"
+        },
+        "expected": {
+          "qnx_uname": "QNX localhost 8.0.0 2026/10/30-09:09:47EDT QEMU_virt aarch64le",
+          "before_policy": "0",
+          "after_policy": "c6e87d98",
+          "after_policy_immutable": true,
+          "allowed_path": "/dev/bootpolicy-lab",
+          "denied_path": "/dev/bootpolicy-old",
+          "denied_errno": 13,
+          "serial_log": "aarch64le-expected.txt",
+          "checked_ifs_sha256": "81d16802a3258829bb2cdccf15bafb30c2483757aab2448c7d96bf9f62b26284",
+          "packaged_probe_sha256": "2bd089aaa2f72c41790e2b3a2e50ecbccde413d32a0cf5b086725b3914275d57",
+          "serial_sha256": "0c7d9cae9c45559dff5c972dc9509daef436074b7553bb5ece473272d6f6136e"
+        }
+      },
+      "startup_sha256": "98e5c1ffc0004d9ee193991c1166e995a00ad7a6dec519e310e4a2d778dabb5c"
+    }
+  },
+  "startup_guest": {
+    "qnx_uname": "QNX localhost 8.0.0 2026/10/30-09:10:05EDT x86pc x86_64",
+    "before_policy": "0",
+    "after_policy": "c6e87d98 (immutable)",
+    "early_launch_line": "on: Not supported (/proc/boot/bootpolicy-probe)",
+    "post_push_launch_line": "BOOTPOLICY_PROBE attached /dev/bootpolicy-lab",
+    "attached_path": "/dev/bootpolicy-lab",
+    "serial_log": "x86_64-early.txt",
+    "serial_sha256": "a712756f38cf899c50eeba8dccd0fc6daba9cc03baa987c2b7ad845fbbcda579"
+  },
+  "receipt_lab": {
+    "approval_sha256": "cff339986b35fc3167bd5c3746c396a85b192601c71000e05c821f90739ba7e1",
+    "target": "x86-64 UEFI",
+    "cases": {
+      "stale": {
+        "serial_sha256": "2ddb2ebeeb6704156a8b7a4646e1f7595fc698bc4bdf64f0671ddba725a1652f",
+        "comparison": {
+          "version": 1,
+          "status": "mismatch",
+          "exit_code": 1,
+          "target": "x86-64 UEFI",
+          "release_image_sha256": "cc90a94a60ba96f4f87677106a15d89e783f7c6a00ece3dd5280923b92de4725",
+          "guest_policy_path": "/proc/boot/secpol.bin",
+          "approved_policy_sha256": "78b11928607d07e86ac5f031c186503784b188fc6abd36d44862f52aa60fe44c",
+          "observed_policy_sha256": "002c51b6924fcfe1b3c23d5bda0f15f4892e0702fd7e2b44858f451b7bd687c7",
+          "expected_active_policy_id": "800006a5",
+          "observed_active_policy_id": "800006a5",
+          "observed_immutable": true,
+          "checks": {
+            "policy_file": "mismatch",
+            "active_policy_id": "matched"
+          }
+        }
+      },
+      "expected": {
+        "serial_sha256": "7980b4e3481ad1b195caa52fd0a1d18d527c32dfeb051f0b7b04352262ed6bd6",
+        "comparison": {
+          "version": 1,
+          "status": "matched",
+          "exit_code": 0,
+          "target": "x86-64 UEFI",
+          "release_image_sha256": "cc90a94a60ba96f4f87677106a15d89e783f7c6a00ece3dd5280923b92de4725",
+          "guest_policy_path": "/proc/boot/secpol.bin",
+          "approved_policy_sha256": "78b11928607d07e86ac5f031c186503784b188fc6abd36d44862f52aa60fe44c",
+          "observed_policy_sha256": "78b11928607d07e86ac5f031c186503784b188fc6abd36d44862f52aa60fe44c",
+          "expected_active_policy_id": "800006a5",
+          "observed_active_policy_id": "800006a5",
+          "observed_immutable": true,
+          "checks": {
+            "policy_file": "matched",
+            "active_policy_id": "matched"
+          }
+        }
+      }
+    }
+  }
+}

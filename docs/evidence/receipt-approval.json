@@ -1,0 +1,68 @@
+{
+  "version": 1,
+  "manifest": "approved release manifest",
+  "status": "passed",
+  "exit_code": 0,
+  "targets": [
+    {
+      "name": "x86-64 UEFI",
+      "image": "expected/target.efi",
+      "approved_policy": "approved.bin",
+      "check_startup": true,
+      "approved_reference": {
+        "status": "matched",
+        "expected_sha256": "78b11928607d07e86ac5f031c186503784b188fc6abd36d44862f52aa60fe44c",
+        "observed_sha256": "78b11928607d07e86ac5f031c186503784b188fc6abd36d44862f52aa60fe44c",
+        "message": "Approved policy reference matches its pinned SHA-256."
+      },
+      "image_verification": {
+        "status": "matched",
+        "image": "expected/target.efi",
+        "policy_path": "/proc/boot/secpol.bin",
+        "message": "The embedded policy SHA-256 matches the approved policy binary.",
+        "tool": "dumpifs",
+        "returncode": 0,
+        "expected_sha256": "78b11928607d07e86ac5f031c186503784b188fc6abd36d44862f52aa60fe44c",
+        "embedded_sha256": "78b11928607d07e86ac5f031c186503784b188fc6abd36d44862f52aa60fe44c",
+        "expected_origin": "approved_binary",
+        "expected_artifact": "approved.bin"
+      },
+      "image_startup": {
+        "status": "verified",
+        "image": "expected/target.efi",
+        "message": "A foreground push of /proc/boot/secpol.bin precedes all explicitly typed launches (2) in the selected startup script.",
+        "tool": "dumpifs",
+        "returncode": 0,
+        "script_path": "/proc/boot/.script",
+        "script_inode": 3,
+        "command_count": 15,
+        "evidence": [
+          {
+            "ordinal": 9,
+            "kind": "default_push",
+            "text": "secpolpush",
+            "detail": "Foreground push of /proc/boot/secpol.bin"
+          },
+          {
+            "ordinal": 13,
+            "kind": "typed_launch",
+            "text": "on -T lab_probe_t /proc/boot/bootpolicy-probe",
+            "detail": "Explicit security type"
+          },
+          {
+            "ordinal": 14,
+            "kind": "typed_launch",
+            "text": "on -T lab_probe_t /proc/boot/bootpolicy-probe",
+            "detail": "Explicit security type"
+          }
+        ],
+        "evidence_count": 3,
+        "exit_code": 0
+      },
+      "expected_policy_id": "800006a5",
+      "image_sha256": "cc90a94a60ba96f4f87677106a15d89e783f7c6a00ece3dd5280923b92de4725",
+      "status": "passed",
+      "exit_code": 0
+    }
+  ]
+}

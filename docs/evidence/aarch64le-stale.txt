@@ -1,0 +1,28 @@
+no clock-frequency property in FDT!
+Hypervisor support disabled
+MMU: 16-bit ASID 44-bit PA TCR_EL1=00000014b5183519
+FOUND GICv3
+FOUND GICv3 ITS
+ARM GIC-500 r0p0, arch v3.0 detected
+No SPI intrinfo. Add default entry for 32 -> 287 vectors, Ok
+cpu0: MPIDR=0000000080000000
+cpu0: MIDR=411fd070 Cortex-A57 r1p0
+cpu0: CWG=4 ERG=4 Dminline=4 Iminline=4 PIPT
+cpu0: CLIDR=a200023 LoUU=1 LoC=2 LoUIS=1
+cpu0: L1 Icache 48K linesz=64 set/way=256/3
+cpu0: L1 Dcache 32K linesz=64 set/way=128/4
+cpu0: L2 Unified 2048K linesz=64 set/way=2048/16
+** CPU 0 PE is not awake
+Loading IFS...done
+
+System page at phys:0000000040014000 user:ffffff8040234000 kern:ffffff8040231000
+Starting next program at vffffff80600734d0
+BOOTPOLICY_QNX_BOOTED
+QNX localhost 8.0.0 2026/10/30-09:09:47EDT QEMU_virt aarch64le
+BOOTPOLICY_POLICY_BEFORE
+policy id:0
+BOOTPOLICY_POLICY_AFTER
+policy id:cb360af3 (immutable)
+BOOTPOLICY_PROBE attach /dev/bootpolicy-lab failed: Permission denied (13)
+BOOTPOLICY_PROBE attached /dev/bootpolicy-old
+BOOTPOLICY_PROBE_COMPLETE

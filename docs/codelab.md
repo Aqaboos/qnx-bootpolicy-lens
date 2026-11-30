@@ -4,6 +4,8 @@ In about 20 minutes, compile two revisions of a QNX security policy, assemble x8
 
 Use Windows, Python 3.10+, and an activated QNX SDP 8.0 with the x86-64 target components. The lab uses original text fixtures and generates the binaries on your computer. The [source review exercise](#source-review-without-the-sdk) needs only Python.
 
+Start with the [recorded evidence](evidence/README.md) to inspect the cases before setting up the SDK or QEMU. The evidence page includes the startup-order and same-ID controls and the raw QNX serial transcripts.
+
 ## Run the full lab in one command
 
 Use this path to reproduce the host and guest checks together. Open **Command Prompt** in a fresh checkout and initialize the SDK with `call "%USERPROFILE%\qnx800\qnxsdp-env.bat"`, adjusting the path to your installation. The runner uses Python from the checkout and Python's standard library.
@@ -39,6 +41,8 @@ This runs both sets of Multiboot controls, builds both UEFI candidates, and veri
 ## 1. Prepare your host
 
 Open **Command Prompt** in the checkout. Use your SDP path on the `call` line.
+
+The local package install uses `setuptools>=77` from your package index or a supplied wheelhouse. For a source checkout without an index, set `PYTHONPATH` to the checkout root before changing directories and replace `"%LENS%"` with `python -m qnx_guard` in the manual commands. The full and host-only runners already use source directly.
 
 ```bat
 python -m venv .venv

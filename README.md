@@ -2,8 +2,11 @@
 
 BootPolicy Lens helps release engineers verify that a QNX OS 8.0 image contains the approved policy and launches typed services after the policy push. It links services to policy source lines, checks the contents of the built image filesystem (IFS) with native QNX tools, and includes a QEMU codelab that checks the resulting device-path decisions on QNX itself.
 
+In two QNX 8.0 guests, different policy binaries reported the same immutable active ID. BootPolicy Lens distinguished them using the SHA-256 measured inside the guest, and the original resource-manager probe observed opposite permission decisions. [Recorded evidence](docs/evidence/README.md).
+
 | Start here | Requirements | What you can verify |
 | --- | --- | --- |
+| [Inspect recorded results](docs/evidence/README.md) | Browser, or Python 3.10+ to recheck the records | Seven QNX transcripts covering two architectures, startup order and the matching-ID control |
 | [Source review](#run-on-windows) | Python 3.10+ | Findings, startup commands and their policy rules |
 | [Host codelab](docs/codelab.md#run-the-host-checks-without-wsl) | Windows and QNX SDP 8.0 | Packaged-policy bytes, compiled startup order and EFI identity inside the lab boot disk |
 | [Full x86-64 codelab](docs/codelab.md#run-the-full-lab-in-one-command) | Host prerequisites and QEMU on Windows or in WSL | The same inspected images boot and make opposite permission decisions |
@@ -109,7 +112,7 @@ The [official BSP source evaluation](evaluation/OFFICIAL_BSP.md) downloads and v
 
 The [official QNX documentation replay](evaluation/OFFICIAL_DOCS.md) checks the first-boot and secure-boot tutorial examples and traces a documented startup type to its policy declaration and attachment rule. Run `python -m evaluation.official_docs` for the host-only replay.
 
-The [verification workflow](.github/workflows/verify.yml) runs the unit suite and synthetic corpus on Windows and Linux with Python 3.10 and 3.13, plus a separate pinned official BSP source replay. The BSP replay checks QNX-specific text analysis, not a QNX image build or runtime result.
+The [verification workflow](.github/workflows/verify.yml) runs the unit suite, synthetic corpus and recorded evidence checks on Windows and Linux with Python 3.10 and 3.13. A separate pinned official BSP source replay checks QNX-specific text analysis. The [runtime evidence](docs/evidence/README.md) comes from SDK-built images and captured QNX guest runs.
 
 ## Supported target and toolchain
 
