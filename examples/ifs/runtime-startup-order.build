@@ -1,0 +1,44 @@
+# Exercise the same typed service launch before and after the default policy push.
+[image=0x2000000]
+[virtual=x86_64,uefi +compress] .boot = {
+    startup-x86 -D8250..115200
+    PATH=/proc/boot LD_LIBRARY_PATH=/proc/boot procnto-smp-instr
+}
+
+[+script] .script = {
+    procmgr_symlink ../../proc/boot/ldqnx-64.so.2 /usr/lib/ldqnx-64.so.2
+    devc-ser8250 &
+    waitfor /dev/ser1 5
+    reopen /dev/ser1
+    display_msg BOOTPOLICY_QNX_BOOTED
+    toybox uname -a
+    display_msg BOOTPOLICY_POLICY_BEFORE
+    secpol -Q
+    display_msg BOOTORDER_EARLY_LAUNCH_BEGIN
+    on -T lab_probe_t /proc/boot/bootpolicy-probe /dev/bootpolicy-lab
+    display_msg BOOTORDER_EARLY_LAUNCH_END
+    secpolpush
+    display_msg BOOTPOLICY_POLICY_AFTER
+    secpol -Q
+    display_msg BOOTORDER_POST_PUSH_LAUNCH_BEGIN
+    on -T lab_probe_t /proc/boot/bootpolicy-probe /dev/bootpolicy-lab
+    display_msg BOOTORDER_POST_PUSH_LAUNCH_END
+    display_msg BOOTPOLICY_PROBE_COMPLETE
+}
+
+libc.so.6
+libgcc_s.so.1
+libtracelog.so.1
+libm.so
+libz.so
+ldqnx-64.so.2
+libsecpol.so.1
+libsecpolev.so.1
+libfsnotify.so.1
+devc-ser8250
+secpolpush
+secpol
+on
+toybox
+[perms=0755] bootpolicy-probe=./bootpolicy-probe
+secpol.bin=./secpol.bin

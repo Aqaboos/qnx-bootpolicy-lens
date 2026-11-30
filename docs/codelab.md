@@ -130,6 +130,8 @@ Use the [release manifest](release-gate.md) to keep both checks in your build pi
 
 Use the [QEMU target exercise](target-validation.md) to build two x86-64 UEFI images with the same policy revisions. The serial output shows the QNX policy ID change at `secpolpush` and a typed resource manager trying both paths. Compare the result to your prediction from the two policy files.
 
+Replay the [typed startup ordering exercise](startup-guest-validation.md) to see the exact same launch fail before the push and attach successfully afterward. This guest uses the same approved policy and packaged probe as the rebuilt guest.
+
 For an optional second architecture, use the [AArch64 QEMU Virt replay](arm64-validation.md). It checks the raw IFS passed to QEMU and exercises both attachment decisions on QNX OS 8.0 aarch64le.
 
 ## Source review without the SDK
