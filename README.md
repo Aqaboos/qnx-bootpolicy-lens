@@ -20,6 +20,8 @@ The [codelab](docs/codelab.md) builds three x86-64 IFS variants with `mkifs`. Th
 
 In a separate x86-64 UEFI exercise, the checked stale and rebuilt images booted QNX OS 8.0 in QEMU. The stale policy denied the test service's current device path and allowed its retired path. The rebuilt policy reversed those decisions. The [target validation](docs/target-validation.md) includes source, build commands, hashes, and the serial output for both runs.
 
+With QNX SDP 8.0 and QEMU prepared, `python -m evaluation.ifs_lab` runs the image checks and both guest boots together. It saves the evidence for that run and succeeds only when the expected host and guest checks pass. [Full codelab setup](docs/codelab.md#run-the-full-lab-in-one-command).
+
 Exit `1` covers mismatch, missing policy, policy rejection, or a static finding at or above `--fail-on` (default `high`). Exit `2` covers command and file errors or an SDK check that could not finish. `--fail-on none` suppresses the static findings gate. The image gate still applies. Use the same SDK build and default compiler flags in the packaging job for a reproducible comparison. [Observed SDK results](docs/ifs-validation.md).
 
 ## Run on Windows

@@ -1,6 +1,6 @@
 # QNX 8.0 guest validation
 
-The same x86_64 UEFI images classified by BootPolicy Lens were booted under QEMU. Both policies compiled with licensed QNX SDP 8.0 Stable Build 141 on Windows. Changing the packaged policy reversed which path a QNX resource manager could attach. This exercise uses the same [expected policy](../examples/ifs/expected.policy) and [stale policy](../examples/ifs/stale.policy) as the [host codelab](codelab.md).
+The same x86_64 UEFI images classified by BootPolicy Lens were booted under QEMU. Both policies compiled with licensed QNX SDP 8.0 Stable Build 141 on Windows. Changing the packaged policy reversed which path a QNX resource manager could attach. This exercise uses the same [expected policy](../examples/ifs/expected.policy) and [stale policy](../examples/ifs/stale.policy) as the host codelab. The [one-command runner](codelab.md#run-the-full-lab-in-one-command) automates both exercises and saves its own run log and hashes.
 
 | Packaged policy | Host check against expected source | After `secpolpush` | Attach current path | Attach retired path |
 | --- | --- | --- | --- | --- |

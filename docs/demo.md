@@ -1,14 +1,15 @@
-# BootPolicy Lens demo · 2 minutes 42 seconds
+# BootPolicy Lens demo · 2 minutes 6 seconds
 
-Capture the Windows CLI, its local HTML report, and the actual QEMU serial output. Build from the candidate checkout using the [codelab](codelab.md) and [target validation](target-validation.md). Put the full tested revision on the closing card. Use a large terminal font and English captions.
+The demo follows two valid QNX policies from source to the built image and then to their observed permissions in QEMU. It uses recorded Windows SDK and CLI output, local HTML reports, output from the [one-command codelab](codelab.md#run-the-full-lab-in-one-command), and the actual guest serial results. The closing card pins the tested revision. English captions accompany the AI-generated narration.
 
-| Time | Show | Narration |
-| --- | --- | --- |
-| 0:00–0:17 | Display the old and current attachment paths in the two policy files. | “The source review approved a new device path. In this lab, the older policy denies the new path.” |
-| 0:17–0:46 | Run the source exercise in the codelab. Open the resulting HTML. Highlight the service before `secpolpush`, then its type and linked grant. | “BootPolicy Lens lets the release reviewer trace service startup and policy grants back to source.” |
-| 0:46–1:16 | Show QNX SDP 8.0 compiling both revisions and `mkifs` building the stale UEFI IFS. Check that EFI with `--image`. Hold `mismatch`, the two digests, and exit `1`. | “Both policy revisions compile. The SDK extracts the exact packaged policy, and BootPolicy Lens compares it with a fresh build of the approved source.” |
-| 1:16–1:48 | Package the approved policy in the same UEFI build and rerun the check. Show `matched` and exit `0`. | “I changed which policy the build packaged. The new IFS contains the same policy bytes that the approved source produces.” |
-| 1:48–2:18 | Show matching digests for a checked EFI and its copy read back from the FAT disk. Then show the two QNX 8.0 QEMU serial captures and their policy IDs and attachment outcomes. | “QEMU boots the EFI files that the host checked. The stale policy denies the current path and allows the retired one. The rebuilt policy allows the current path and denies the retired one.” |
-| 2:18–2:42 | Show the codelab, full commit, `--image` command, and recorded test count. | “The tutorial starts from a clean Windows install and builds a stale, fixed, and missing-policy image. Follow the target exercise to reproduce the two decisions in QEMU.” |
+| Time | What the demo shows |
+| --- | --- |
+| 0:00–0:14 | Both policy revisions compile. The stale revision allows the retired device path and the approved revision allows the current path. |
+| 0:14–0:27 | QNX SDP 8.0 builds both x86-64 UEFI images with the same startup code and native probe. |
+| 0:27–0:53 | `--image` compares the approved policy with the file packaged at `/proc/boot/secpol.bin`. The stale image returns `mismatch` and exit `1`. The rebuilt image returns `matched` and exit `0`. |
+| 0:53–1:03 | Each EFI file read from the FAT disk matches the one BootPolicy Lens checked on Windows. |
+| 1:03–1:21 | Both QNX 8.0 guests activate their packaged policy. The same native probe observes opposite attachment decisions for the current and retired paths. |
+| 1:21–1:49 | The separate source-review example shows a startup-order finding and traces a service type to its path grants. The HTML image report displays both compared digests. |
+| 1:49–2:06 | The codelab command, host exits, guest checks, and tested source revision show how to reproduce the evidence. |
 
-Use the [target exercise](target-validation.md) for the video’s before and after IFS files so the host check and guest output concern the same bytes. Keep the short Multiboot codelab and the UEFI target exercise labeled on screen. Check public, signed-out playback before updating the submitted video URL.
+The target results describe two device-path attachments in the emulated lab. [Target setup and raw output excerpts](target-validation.md).
