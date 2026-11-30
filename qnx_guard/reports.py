@@ -9,7 +9,7 @@ from pathlib import PurePosixPath, PureWindowsPath
 from urllib.parse import quote
 
 from .model import ScanResult, SourceEvidence
-from .sdk import PolicyVerification
+from .sdk import IMAGE_POLICY_PATH, ImageVerification, PolicyVerification
 
 
 def terminal_safe(value: str) -> str:
@@ -26,11 +26,29 @@ def _html_evidence(value: str) -> str:
     return html.escape(terminal_safe(value))
 
 
-def render_text(result: ScanResult, *, verification: PolicyVerification | None = None) -> str:
+def _image_details(verification: ImageVerification) -> list[tuple[str, str]]:
+    details = [("Image", verification.image), ("Policy path", IMAGE_POLICY_PATH)]
+    if verification.expected_sha256 is not None:
+        details.append(("Expected SHA-256", verification.expected_sha256))
+    if verification.embedded_sha256 is not None:
+        details.append(("Embedded SHA-256", verification.embedded_sha256))
+    return details
+
+
+def render_text(
+    result: ScanResult,
+    *,
+    verification: PolicyVerification | None = None,
+    image_verification: ImageVerification | None = None,
+) -> str:
     lines = ["BootPolicy Lens | QNX OS 8.0 deployment review", f"Findings: {len(result.findings)}"]
     if verification is not None:
         lines.extend(["", f"QNX policy verification [{terminal_safe(verification.status)}]",
                       f"  {terminal_safe(verification.message)}"])
+    if image_verification is not None:
+        lines.extend(["", f"QNX IFS policy verification [{terminal_safe(image_verification.status)}]",
+                      f"  {terminal_safe(image_verification.message)}"])
+        lines.extend(f"  {key}: {terminal_safe(value)}" for key, value in _image_details(image_verification))
     for finding in result.findings:
         lines.append("")
         lines.extend(
@@ -106,7 +124,12 @@ def _sarif_location(source: SourceEvidence) -> dict:
     }
 
 
-def render_sarif(result: ScanResult, *, verification: PolicyVerification | None = None) -> str:
+def render_sarif(
+    result: ScanResult,
+    *,
+    verification: PolicyVerification | None = None,
+    image_verification: ImageVerification | None = None,
+) -> str:
     rules_by_id = {}
     results = []
     launches_by_rule: dict[SourceEvidence, dict[SourceEvidence, str]] = {}
@@ -161,6 +184,8 @@ def render_sarif(result: ScanResult, *, verification: PolicyVerification | None 
     }
     if verification is not None:
         document["runs"][0]["properties"]["policyVerification"] = verification.summary()
+    if image_verification is not None:
+        document["runs"][0]["properties"]["imageVerification"] = image_verification.summary()
     return json.dumps(document, indent=2, ensure_ascii=False)
 
 
@@ -208,7 +233,12 @@ def _html_policy_bindings(result: ScanResult) -> str:
     )
 
 
-def render_html(result: ScanResult, *, verification: PolicyVerification | None = None) -> str:
+def render_html(
+    result: ScanResult,
+    *,
+    verification: PolicyVerification | None = None,
+    image_verification: ImageVerification | None = None,
+) -> str:
     esc = _html_evidence
     counts = {severity: sum(f.severity.lower() == severity for f in result.findings) for severity in ("high", "medium", "low", "info")}
     finding_cards = []
@@ -236,6 +266,19 @@ def render_html(result: ScanResult, *, verification: PolicyVerification | None =
             "<section><h2>QNX policy verification</h2>"
             f"<p><strong>{esc(verification.status)}</strong> · {esc(verification.message)}</p></section>"
         )
+    if image_verification is not None:
+        image_rows = "".join(
+            f"<tr><th scope=\"row\">{key}</th><td><code>{esc(value)}</code></td></tr>"
+            for key, value in _image_details(image_verification)
+        )
+        status = image_verification.status
+        status_style = {"matched": "matched", "mismatch": "high", "missing": "high"}.get(status, "medium")
+        verification_section = (
+            "<section><h2>QNX IFS policy verification</h2>"
+            f'<p><strong class="badge {status_style}">{esc(status)}</strong> {esc(image_verification.message)}</p>'
+            f"<table><tbody>{image_rows}</tbody></table>"
+            '<p class="sub">This host check compares the policy file in the IFS. Runtime policy application requires a target check.</p></section>'
+        )
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>BootPolicy Lens report</title><style>
@@ -246,7 +289,7 @@ h1 {{font-size:clamp(32px,5vw,54px);margin:.15em 0}} h2 {{margin-top:42px}} .sub
 .stats {{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:24px 0}} .stat {{background:#162337;border:1px solid #29415e;border-radius:12px;padding:16px}}
 .stat strong {{display:block;font-size:30px}} .stat span {{color:#a9c0d8}} .finding,.empty {{background:#152238;border:1px solid #304965;border-radius:14px;padding:22px;margin:12px 0}}
 .finding-head {{display:flex;gap:14px;align-items:center;flex-wrap:wrap}} .finding-head code {{margin-left:auto;color:#a5b5c8}}
-.badge {{padding:4px 9px;border-radius:6px;font-size:12px;font-weight:700}} .high {{background:#742c31}} .medium {{background:#805421}} .low {{background:#275775}} .info {{background:#38516a}}
+.badge {{padding:4px 9px;border-radius:6px;font-size:12px;font-weight:700}} .high {{background:#742c31}} .medium {{background:#805421}} .low {{background:#275775}} .info {{background:#38516a}} .matched {{background:#225d49}}
 pre {{white-space:pre-wrap;word-break:break-word;background:#0b1727;padding:12px;border-radius:8px}} a {{color:#8ccfff}} table {{border-collapse:collapse;width:100%}} td,th {{text-align:left;border-bottom:1px solid #2c425d;padding:10px;vertical-align:top}}
 code {{overflow-wrap:anywhere}} ul {{padding-left:22px}} @media(max-width:650px){{.stats{{grid-template-columns:repeat(2,1fr)}}.finding-head code{{margin-left:0}}}}
 </style></head><body><main><header><div class="eyebrow">Host-side deployment review</div><h1>BootPolicy Lens</h1>

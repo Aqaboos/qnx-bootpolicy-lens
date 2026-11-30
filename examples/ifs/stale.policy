@@ -1,0 +1,3 @@
+# This previous revision is still valid policy text, but names the retired path.
+type lab_probe_t;
+allow_attach lab_probe_t /dev/bootpolicy-old;

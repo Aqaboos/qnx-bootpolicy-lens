@@ -11,7 +11,7 @@ from typing import TextIO
 from .model import InputFile
 from .reports import render_html, render_sarif, render_text, terminal_safe
 from .scanner import scan
-from .sdk import discover_compiler, verify_policy
+from .sdk import discover_compiler, discover_dumpifs, verify_image, verify_policy
 
 
 def parser() -> argparse.ArgumentParser:
@@ -21,8 +21,11 @@ def parser() -> argparse.ArgumentParser:
     )
     result.add_argument("--buildfile", action="append", type=Path, default=[], help="mkifs buildfile (repeatable)")
     result.add_argument("--policy", action="append", type=Path, default=[], help="text security policy (repeatable)")
-    result.add_argument("--verify-policy", action="store_true", help="check supplied policy text with QNX SDP secpolcompile")
-    result.add_argument("--secpolcompile-exe", type=Path, help="trusted secpolcompile executable to use with --verify-policy")
+    sdk_check = result.add_mutually_exclusive_group()
+    sdk_check.add_argument("--verify-policy", action="store_true", help="check supplied policy text with QNX SDP secpolcompile")
+    sdk_check.add_argument("--image", type=Path, help="compare the policy in a trusted QNX IFS with the supplied policy text")
+    result.add_argument("--secpolcompile-exe", type=Path, help="trusted compiler for --verify-policy or --image")
+    result.add_argument("--dumpifs-exe", type=Path, help="trusted dumpifs executable for --image")
     command = result.add_mutually_exclusive_group()
     command.add_argument("--mkqnximage-cmd", help="mkqnximage invocation to inspect")
     command.add_argument("--mkqnximage-command-file", type=Path, help="file containing a mkqnximage invocation")
@@ -63,8 +66,12 @@ def main(argv: list[str] | None = None) -> int:
         argument_parser.error("--include-source requires --format json")
     if args.verify_policy and not args.policy:
         argument_parser.error("--verify-policy requires at least one --policy")
-    if args.secpolcompile_exe and not args.verify_policy:
-        argument_parser.error("--secpolcompile-exe requires --verify-policy")
+    if args.image is not None and not args.policy:
+        argument_parser.error("--image requires at least one --policy")
+    if args.secpolcompile_exe and not (args.verify_policy or args.image is not None):
+        argument_parser.error("--secpolcompile-exe requires --verify-policy or --image")
+    if args.dumpifs_exe and args.image is None:
+        argument_parser.error("--dumpifs-exe requires --image")
     inputs: list[InputFile] = []
     try:
         for path in args.buildfile:
@@ -83,9 +90,32 @@ def main(argv: list[str] | None = None) -> int:
     if not inputs:
         argument_parser.error("supply at least one --buildfile, --policy, or mkqnximage command")
 
+    sdk_requested = args.verify_policy or args.image is not None
+    compiler = (args.secpolcompile_exe or discover_compiler()) if sdk_requested else None
+    dumpifs = (args.dumpifs_exe or discover_dumpifs()) if args.image is not None else None
+    if args.out:
+        try:
+            input_paths = [*args.buildfile, *args.policy]
+            input_paths.extend(
+                path for path in (args.mkqnximage_command_file, args.image, compiler, dumpifs)
+                if path is not None and path.exists()
+            )
+            names_image = args.image is not None and args.out.resolve() == args.image.resolve()
+            aliases_input = args.out.exists() and any(args.out.samefile(path) for path in input_paths)
+            if names_image or aliases_input:
+                _print_report(terminal_safe(
+                    f"bootpolicy-lens: report output would overwrite an input file: {args.out}"
+                ), sys.stderr)
+                return 2
+        except (OSError, RuntimeError) as exc:
+            _print_report(terminal_safe(f"bootpolicy-lens: {exc}"), sys.stderr)
+            return 2
+
     result = scan(inputs, production=args.profile == "production")
-    compiler = (args.secpolcompile_exe or discover_compiler()) if args.verify_policy else None
     verification = verify_policy(args.policy, executable=compiler) if args.verify_policy else None
+    image_verification = (
+        verify_image(args.image, args.policy, compiler=compiler, dumpifs=dumpifs) if args.image is not None else None
+    )
     if args.format == "json":
         document = result.to_dict()
         if not args.include_source:
@@ -93,26 +123,18 @@ def main(argv: list[str] | None = None) -> int:
                 source.pop("text", None)
         if verification is not None:
             document["policy_verification"] = verification.summary()
+        if image_verification is not None:
+            document["image_verification"] = image_verification.summary()
         rendered = json.dumps(document, indent=2, ensure_ascii=False)
     elif args.format == "sarif":
-        rendered = render_sarif(result, verification=verification)
+        rendered = render_sarif(result, verification=verification, image_verification=image_verification)
     elif args.format == "html":
-        rendered = render_html(result, verification=verification)
+        rendered = render_html(result, verification=verification, image_verification=image_verification)
     else:
-        rendered = render_text(result, verification=verification)
+        rendered = render_text(result, verification=verification, image_verification=image_verification)
 
     if args.out:
         try:
-            input_paths = [*args.buildfile, *args.policy]
-            if args.mkqnximage_command_file is not None:
-                input_paths.append(args.mkqnximage_command_file)
-            if compiler is not None and compiler.exists():
-                input_paths.append(compiler)
-            if args.out.exists() and any(args.out.samefile(path) for path in input_paths):
-                _print_report(terminal_safe(
-                    f"bootpolicy-lens: report output would overwrite an input file: {args.out}"
-                ), sys.stderr)
-                return 2
             args.out.parent.mkdir(parents=True, exist_ok=True)
             args.out.write_text(rendered + "\n", encoding="utf-8")
         except OSError as exc:
@@ -121,6 +143,11 @@ def main(argv: list[str] | None = None) -> int:
     else:
         _print_report(rendered, sys.stdout, json_format=args.format in {"json", "sarif"})
 
+    if image_verification is not None:
+        if image_verification.status in {"mismatch", "missing", "policy_rejected"}:
+            return 1
+        if image_verification.status != "matched":
+            return 2
     if verification is not None:
         if verification.status == "rejected":
             return 1

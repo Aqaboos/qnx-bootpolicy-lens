@@ -33,4 +33,4 @@ python -m qnx_guard --policy examples\secure.policy --verify-policy --format jso
 echo Verifier exit code: %ERRORLEVEL%
 ```
 
-The direct `-o` command creates a compiled policy. BootPolicy Lens calls the compiler without `-o`, which validates the supplied policy text. This check exercised licensed policy tooling on the Windows development host. Image creation, target boot, and policy enforcement remain unverified. [QNX SDP environment setup](https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.prog/topic/devel_OS_version.html), [QNX compiler reference](https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.utilities/topic/s/secpolcompile.html).
+The direct `-o` command creates a compiled policy. The `--verify-policy` command runs the compiler without `-o` to validate the supplied policy text. For the built-image workflow using `--image`, see [IFS validation](ifs-validation.md). [QNX SDP environment setup](https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.prog/topic/devel_OS_version.html), [QNX compiler reference](https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.utilities/topic/s/secpolcompile.html).

@@ -1,12 +1,24 @@
 # BootPolicy Lens
 
-BootPolicy Lens is a host-side review tool for QNX OS 8.0 image deployment inputs. It reads `mkqnximage` command lines, `mkifs` buildfile excerpts, and text security policies, then gives source-line findings and a startup timeline. It runs on Windows with Python 3.10+ and does not need target hardware.
+BootPolicy Lens helps release engineers review QNX OS 8.0 startup and verify the policy packaged in an image. It traces services to policy source lines and uses the QNX SDP to compare the reviewed policy with `/proc/boot/secpol.bin` in a built image filesystem (IFS). It runs on Windows with Python 3.10+.
 
-This project is in active development. The included examples are original, small excerpts designed to exercise the parser. They are **not bootable images** and do not include QNX SDK files.
+The repository includes source-only review excerpts and a separate x86-64 IFS codelab. Build the lab images locally using an activated QNX SDP 8.0. The repository contains the lab source.
 
 ## Why this exists
 
-QNX's security policy guide explains that a deployed policy is compiled into the image and applied with `secpolpush`. The same guide warns that policy generation modes can leave processes unconstrained. Buildfile and policy details are often reviewed in separate places; this tool joins the evidence into one report while preserving the limits of static analysis.
+QNX compiles policy into the IFS and applies it during startup with `secpolpush`. A reviewer can correct the startup order and approve the source policy while the build still picks up an older binary. BootPolicy Lens checks both the source and the packaged policy so the release job can catch the mismatch before deployment. [QNX policy guide](https://www.qnx.com/developers/docs/8.0/com.qnx.doc.security.system/topic/manual/boot_securely.html).
+
+## Verify the built image
+
+Initialize an activated QNX SDP 8.0 in Command Prompt with `qnxsdp-env.bat`, then run the installed `bootpolicy-lens` command with your buildfile, reviewed policy, and IFS.
+
+```bat
+bootpolicy-lens --buildfile image.build --policy expected.policy --image release.ifs --format html --out image-review.html
+```
+
+The [codelab](docs/codelab.md) builds three x86-64 IFS variants with `mkifs`. The same reviewed policy produces a **mismatch** for the stale IFS, a **match** for the rebuilt IFS, and a **missing** result for the IFS without a policy. BootPolicy Lens calls `secpolcompile` in the supplied policy-file order and uses `dumpifs` to extract the exact default archive entry. It reports both SHA-256 values when available.
+
+Exit `1` covers mismatch, missing policy, policy rejection, or a static finding at or above `--fail-on` (default `high`). Exit `2` covers command and file errors or an SDK check that could not finish. `--fail-on none` suppresses the static findings gate. The image gate still applies. Use the same SDK build and default compiler flags in the packaging job for a reproducible comparison. [Observed SDK results](docs/ifs-validation.md).
 
 ## Run on Windows
 
@@ -29,9 +41,9 @@ python -m qnx_guard --policy examples\secure.policy --verify-policy --format tex
 
 You can also pass the trusted executable with `--secpolcompile-exe`. The verification is optional. The report distinguishes compiler acceptance, rejection, license errors, and a missing or failed compiler; it does not claim the image builds or boots. Compiler diagnostics are not copied into reports.
 
-On Windows, licensed QNX SDP 8.0 Stable Build 141 compiled `examples/secure.policy` into a 368-byte binary. BootPolicy Lens ran the same compiler through `--verify-policy` and reported `accepted` with return code `0`. QNX image building and target enforcement remain unverified. [Licensed SDK validation and reproduction steps](docs/sdk-validation.md).
+On Windows, licensed QNX SDP 8.0 Stable Build 141 compiled `examples/secure.policy` into a 368-byte binary. BootPolicy Lens ran the same compiler through `--verify-policy` and reported `accepted` with return code `0`. [Policy compiler example](docs/sdk-validation.md).
 
-Exit code `1` means a finding met `--fail-on` (default: high) or the QNX compiler rejected the policy. Exit code `2` means a command or file error, or that requested compiler verification could not complete. Use `--profile development` when inspecting a generation image and `--fail-on none` for a report-only scan.
+Use `--profile development` when inspecting a generation image and `--fail-on none` for a report-only source scan.
 
 JSON reports omit complete input file contents by default. Add `--include-source` only when you intend to share the full buildfile or policy text. Findings and startup policy bindings include evidence excerpts. The startup timeline includes complete recognized command lines even when no findings match. All report formats may contain file paths or command arguments, so review them for secrets before sharing.
 
@@ -50,7 +62,7 @@ python -m unittest discover -s tests -q
 python -m evaluation.run --strict
 ```
 
-The current suite has 66 passing tests. The [synthetic evaluation](evaluation/README.md) has 43 scored original excerpts with 25 labeled rule occurrences. The scanner detected all 25 and emitted no unmatched rules on that corpus. Three uncertainty probes are excluded from those counts. These numbers describe results on the supplied excerpts.
+The unit suite covers the source scanner, reports, and SDK check decisions. The [synthetic evaluation](evaluation/README.md) has 43 scored original excerpts with 25 labeled rule occurrences. The scanner detected all 25 and emitted no unmatched rules on that corpus. Three uncertainty probes are excluded from those counts. These numbers describe results on the supplied excerpts.
 
 The [official BSP source evaluation](evaluation/OFFICIAL_BSP.md) downloads and verifies two pinned QNX SDP 8.0 Raspberry Pi buildfiles, then runs the host analyzer on their unmodified startup text. It reports 11 recognized events and zero findings for Pi 4, and six events and zero findings for Pi 5. Two edited Pi 4 text controls show how moving a policy push changes the startup-order finding. A third control labels the existing `random` launch with `random_t` and verifies the links to a declaration and `/dev/random` attachment rule in an original test policy. Run `python -m evaluation.official_bsp` to reproduce the static check. The [codelab](docs/codelab.md) walks through the review workflow.
 
@@ -60,15 +72,17 @@ The [verification workflow](.github/workflows/verify.yml) runs the unit suite an
 
 ## Supported target and toolchain
 
-- **Host platform:** Windows (also runs on Linux or macOS).
-- **QNX target:** QNX OS 8.0 image buildfiles and text security policies. The host tool itself does not run in QNX or claim to build an IFS.
-- **Toolchain:** Python 3.10+. For an authoritative QNX grammar/build check, use the optional QNX SDP 8.0 `secpolcompile`, `mkifs`, and `dumpifs` tools under a valid QNX license. The included excerpts are purposefully not complete IFS buildfiles.
+- **Host platform** Windows is the tested SDK workflow. The Python-only source scanner also runs on Linux and macOS.
+- **QNX target** QNX OS 8.0 deployment inputs and IFS images. The codelab builds for x86-64.
+- **Toolchain** Python 3.10+ and an activated QNX SDP 8.0 for `secpolcompile`, `mkifs`, and `dumpifs`. Source-only review needs Python.
 
 When using `mkqnximage` in a fresh output directory, choose a supported `--type` for your actual target and pass the exact command or recorded command file to BootPolicy Lens. The one-line commands above are scanner inputs only; they are not complete image build instructions.
 
 ## Limits
 
-The analyzer only reasons about the supplied text. It cannot prove that a boot image was built, a policy was loaded at runtime, or a path grant is exploitable. External scripts, unresolved buildfile includes, macros, and application-defined type transitions require manual review. It should not replace QNX's `secpolcompile`, `mkifs`, or runtime inspection. A policy containing only `mount_point` rules is a documented exception that does not require `secpolpush`.
+Source findings cover the supplied text. External scripts, unresolved buildfile includes, macros, and application-defined type transitions can affect startup and require manual review. A policy containing only `mount_point` rules is a documented exception to the usual `secpolpush` step.
+
+The image check needs a trusted, `dumpifs`-readable IFS with a regular file at the exact archive path `/proc/boot/secpol.bin`. Inspect custom mount points, symlinks, outer disk images, and alternate policy paths separately. A match verifies the packaged bytes. Policy selection and enforcement on the running system require a target test.
 
 ## Documentation used for rules
 

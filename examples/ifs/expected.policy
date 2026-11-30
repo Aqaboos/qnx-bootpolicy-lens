@@ -1,0 +1,3 @@
+# Only the current path of the illustrative service is approved.
+type lab_probe_t;
+allow_attach lab_probe_t /dev/bootpolicy-lab;

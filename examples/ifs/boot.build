@@ -1,0 +1,9 @@
+# Minimal x86_64 Multiboot IFS for the image-policy codelab.
+# The codelab appends a policy file entry for the stale and fixed images.
+[virtual=x86_64,multiboot] .boot = {
+    startup-x86
+    PATH=/proc/boot LD_LIBRARY_PATH=/proc/boot procnto-smp-instr
+}
+[+script] .script = {
+    display_msg BOOTPOLICY_LENS_BOOT
+}
