@@ -19,6 +19,7 @@ def parser() -> argparse.ArgumentParser:
     result = argparse.ArgumentParser(
         prog="bootpolicy-lens",
         description="Review QNX OS 8.0 deployment inputs on a host computer.",
+        epilog="Use bootpolicy-lens release --help to check multiple built images in one release job.",
     )
     result.add_argument("--buildfile", action="append", type=Path, default=[], help="mkifs buildfile (repeatable)")
     result.add_argument("--policy", action="append", type=Path, default=[], help="text security policy (repeatable)")
@@ -69,6 +70,11 @@ def _print_report(value: str, stream: TextIO, *, json_format: bool = False) -> N
 
 
 def main(argv: list[str] | None = None) -> int:
+    argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] == ["release"]:
+        from .release_gate import release_main
+
+        return release_main(argv[1:])
     argument_parser = parser()
     args = argument_parser.parse_args(argv)
     if args.include_source and args.format != "json":
