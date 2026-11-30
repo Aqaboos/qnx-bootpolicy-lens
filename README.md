@@ -13,13 +13,13 @@ QNX's security policy guide explains that a deployed policy is compiled into the
 ```powershell
 # From the BootPolicy Lens repository root
 python -m qnx_guard --buildfile examples\review.build --policy examples\review.policy --mkqnximage-cmd 'mkqnximage --secpol=open --policy=review.policy'
-python -m qnx_guard --buildfile examples\review.build --policy examples\review.policy --format html --out reports\review.html
-python -m qnx_guard --buildfile examples\review.build --policy examples\review.policy --format sarif --out reports\review.sarif
+python -m qnx_guard --buildfile examples\review.build --policy examples\review.policy --mkqnximage-cmd 'mkqnximage --secpol=open --policy=review.policy' --format html --out reports\review.html --fail-on none
+python -m qnx_guard --buildfile examples\review.build --policy examples\review.policy --mkqnximage-cmd 'mkqnximage --secpol=open --policy=review.policy' --format sarif --out reports\review.sarif --fail-on none
 ```
 
-The repository also includes a [sample HTML report](docs/sample-review.html) and [sample SARIF report](docs/sample-review.sarif) generated from the original review inputs and the `mkqnximage --secpol=open` command above. They show the QNX startup timeline and link the broad path findings in `review.policy` to the `on -T logger_t` startup command in `review.build`.
+The report commands reproduce the eight findings in the [sample HTML report](docs/sample-review.html) and [sample SARIF report](docs/sample-review.sarif). Both formats link the broad path findings in `review.policy` to the `on -T logger_t` startup command in `review.build`. The HTML report also shows the startup timeline.
 
-The first command intentionally returns exit code `1` because the sample has high findings. Add `--fail-on none` when you want to inspect the results without failing the command.
+The first command intentionally returns exit code `1` because the sample has high findings. The HTML and SARIF commands write reports and use `--fail-on none` to return exit code `0`.
 
 If a licensed QNX SDP 8.0 installation provides `secpolcompile` on `PATH`, you can ask the tool to check the supplied policy text with the QNX compiler:
 
