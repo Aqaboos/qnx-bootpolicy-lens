@@ -33,13 +33,17 @@ RECEIPT_ANCHOR = "    display_msg BOOTPOLICY_POLICY_AFTER\n    secpol -Q\n"
 
 def build_tools(output: Path, sdk: dict[str, str]) -> None:
     for source, libraries in ((RECEIPT, ["-lsecpol", "-lcrypto"]), (PROBE, [])):
+        filename = f"{source}.c"
+        shutil.copyfile(FIXTURES / filename, output / filename)
         run([
             sdk["qcc"], "-Vgcc_ntox86_64", "-Wall", "-Wextra", "-Werror",
-            "-o", source, str(FIXTURES / f"{source}.c"), *libraries,
+            "-o", source, filename, *libraries,
         ], output, output / f"{source}.qcc.log")
     for case, binary in (("expected", "approved.bin"), ("stale", "stale.bin")):
+        filename = f"{case}.policy"
+        shutil.copyfile(FIXTURES / filename, output / filename)
         run([
-            sdk["secpolcompile"], "-p", str(POLICY_NUMBER), "-o", binary, str(FIXTURES / f"{case}.policy"),
+            sdk["secpolcompile"], "-p", str(POLICY_NUMBER), "-o", binary, filename,
         ], output, output / f"{case}.secpolcompile.log")
     if sha256(output / "approved.bin") == sha256(output / "stale.bin"):
         raise LabError("The two policy sources produced identical compiled bytes.")
