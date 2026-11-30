@@ -190,6 +190,15 @@ class ImageStartupTests(unittest.TestCase):
         self.assertEqual([row.kind for row in result.evidence], ["unsupported_push", "unsupported_launch"])
         self.assertNotIn("secret", repr(result.summary()))
 
+    def test_unresolved_grouped_launch_before_push_does_not_disappear(self):
+        for option in ("-dT", "-dTdemo_t", "-dd", "-Q"):
+            with self.subTest(option=option):
+                early = external("on", option, "demo_t", "demo")
+                result, _ = self.inspect(early + external(PUSH) + external(*TYPED) + END)
+                self.assertEqual((result.status, result.exit_code), ("ambiguous", 2))
+                self.assertEqual(result.evidence[0].kind, "unsupported_launch")
+                self.assertEqual(result.evidence[0].ordinal, 1)
+
 
     def test_definite_missing_push_and_builtin_ordinal(self):
         display_message = struct.pack("<H2B", 8, 3, 0) + b"ok\0\0"

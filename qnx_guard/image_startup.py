@@ -179,12 +179,14 @@ def _inspect_on(
     words = (executable, *arguments)
     security_type, policy_path, detached, _, target_index = _on_target(words)
     options = words[1:target_index]
-    if security_type is None and not any(option.startswith(("-S", "-T")) for option in options):
-        return None
     target = words[target_index] if target_index < len(words) else ""
-    if (executable not in {"on", "/proc/boot/on"} or not _supported_on_prefix(options)
-            or not security_type or not re.fullmatch(r"[A-Za-z_][A-Za-z_0-9]*", security_type)
-            or not target or target.startswith("-")):
+    if not target or target.startswith("-") or not _supported_on_prefix(options):
+        return StartupEvidence(ordinal, "unsupported_launch", "on ...",
+                               "Launch options or target boundaries could not be verified.")
+    if security_type is None and policy_path is None:
+        return None
+    if (executable not in {"on", "/proc/boot/on"} or not security_type
+            or not re.fullmatch(r"[A-Za-z_][A-Za-z_0-9]*", security_type)):
         return StartupEvidence(ordinal, "unsupported_launch", "on -T ...",
                                "The launch uses an unsupported executable, security type or option sequence.")
     snippet = _excerpt(executable, "-T", security_type, target)
