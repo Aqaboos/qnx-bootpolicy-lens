@@ -8,6 +8,7 @@ import unicodedata
 from pathlib import PurePosixPath, PureWindowsPath
 from urllib.parse import quote
 
+from .image_startup import ImageStartupInspection
 from .model import ScanResult, SourceEvidence
 from .sdk import IMAGE_POLICY_PATH, ImageVerification, PolicyVerification
 
@@ -39,11 +40,23 @@ def _image_details(verification: ImageVerification) -> list[tuple[str, str]]:
     return details
 
 
+def _startup_details(inspection: ImageStartupInspection) -> list[tuple[str, str]]:
+    details = [("Image", inspection.image)]
+    if inspection.script_path is not None:
+        details.append(("Selected script", inspection.script_path))
+    if inspection.script_inode is not None:
+        details.append(("Script inode", str(inspection.script_inode)))
+    if inspection.command_count is not None:
+        details.append(("Decoded commands", str(inspection.command_count)))
+    return details
+
+
 def render_text(
     result: ScanResult,
     *,
     verification: PolicyVerification | None = None,
     image_verification: ImageVerification | None = None,
+    image_startup: ImageStartupInspection | None = None,
 ) -> str:
     lines = ["BootPolicy Lens | QNX OS 8.0 deployment review", f"Findings: {len(result.findings)}"]
     if verification is not None:
@@ -53,6 +66,14 @@ def render_text(
         lines.extend(["", f"QNX IFS policy verification [{terminal_safe(image_verification.status)}]",
                       f"  {terminal_safe(image_verification.message)}"])
         lines.extend(f"  {key}: {terminal_safe(value)}" for key, value in _image_details(image_verification))
+    if image_startup is not None:
+        lines.extend(["", f"QNX IFS startup order [{image_startup.status}]", f"  {terminal_safe(image_startup.message)}"])
+        lines.extend(f"  {key}: {terminal_safe(value)}" for key, value in _startup_details(image_startup))
+        for evidence in image_startup.evidence:
+            lines.append(terminal_safe(f"  #{evidence.ordinal} {evidence.text} · {evidence.detail}"))
+        if image_startup.evidence_count > len(image_startup.evidence):
+            lines.append(f"  Showing {len(image_startup.evidence)} of {image_startup.evidence_count} relevant records.")
+        lines.append("  This verifies command order in the built script. Target tests verify runtime policy application.")
     for finding in result.findings:
         lines.append("")
         lines.extend(
@@ -133,6 +154,7 @@ def render_sarif(
     *,
     verification: PolicyVerification | None = None,
     image_verification: ImageVerification | None = None,
+    image_startup: ImageStartupInspection | None = None,
 ) -> str:
     rules_by_id = {}
     results = []
@@ -190,6 +212,8 @@ def render_sarif(
         document["runs"][0]["properties"]["policyVerification"] = verification.summary()
     if image_verification is not None:
         document["runs"][0]["properties"]["imageVerification"] = image_verification.summary()
+    if image_startup is not None:
+        document["runs"][0]["properties"]["imageStartup"] = image_startup.summary()
     return json.dumps(document, indent=2, ensure_ascii=False)
 
 
@@ -237,11 +261,38 @@ def _html_policy_bindings(result: ScanResult) -> str:
     )
 
 
+def _html_image_startup(inspection: ImageStartupInspection) -> str:
+    esc = _html_evidence
+    details = "".join(
+        f'<tr><th scope="row">{key}</th><td><code>{esc(value)}</code></td></tr>'
+        for key, value in _startup_details(inspection)
+    )
+    evidence = "".join(
+        f"<tr><td>{row.ordinal}</td><td><code>{esc(row.text)}</code></td><td>{esc(row.detail)}</td></tr>"
+        for row in inspection.evidence
+    )
+    records = (
+        f'<table><thead><tr><th scope="col">Order</th><th scope="col">Command</th>'
+        f'<th scope="col">Observation</th></tr></thead><tbody>{evidence}</tbody></table>'
+    ) if evidence else ""
+    if inspection.evidence_count > len(inspection.evidence):
+        records += f"<p>Showing {len(inspection.evidence)} of {inspection.evidence_count} relevant records.</p>"
+    status_style = {"verified": "matched", "violation": "high"}.get(inspection.status, "medium")
+    return (
+        "<section><h2>QNX IFS startup order</h2>"
+        f'<p><strong class="badge {status_style}">{esc(inspection.status)}</strong> {esc(inspection.message)}</p>'
+        f"<table><tbody>{details}</tbody></table>{records}"
+        '<p class="sub">This verifies command order in the built script. Target tests verify runtime policy application.</p>'
+        "</section>"
+    )
+
+
 def render_html(
     result: ScanResult,
     *,
     verification: PolicyVerification | None = None,
     image_verification: ImageVerification | None = None,
+    image_startup: ImageStartupInspection | None = None,
 ) -> str:
     esc = _html_evidence
     counts = {severity: sum(f.severity.lower() == severity for f in result.findings) for severity in ("high", "medium", "low", "info")}
@@ -300,6 +351,7 @@ code {{overflow-wrap:anywhere}} ul {{padding-left:22px}} @media(max-width:650px)
 <p class="sub">QNX OS 8.0 build and security-policy inputs. Static evidence with source locations.</p></header>
 <section class="stats">{''.join(f'<div class="stat"><strong>{counts[s]}</strong><span>{s.title()}</span></div>' for s in counts)}</section>
 {verification_section}
+{_html_image_startup(image_startup) if image_startup is not None else ""}
 <section><h2>Findings</h2>{''.join(finding_cards)}</section>
 <section><h2>Startup commands in source order</h2><table><thead><tr><th>#</th><th>Event</th><th>Source</th><th>Command</th></tr></thead><tbody>{timeline_rows}</tbody></table></section>
 {_html_policy_bindings(result)}

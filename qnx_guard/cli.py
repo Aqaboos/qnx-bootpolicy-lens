@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 from typing import TextIO
 
+from .image_startup import inspect_image_startup
 from .model import InputFile
 from .reports import render_html, render_sarif, render_text, terminal_safe
 from .scanner import scan
@@ -23,10 +24,14 @@ def parser() -> argparse.ArgumentParser:
     result.add_argument("--policy", action="append", type=Path, default=[], help="text security policy (repeatable)")
     sdk_check = result.add_mutually_exclusive_group()
     sdk_check.add_argument("--verify-policy", action="store_true", help="check supplied policy text with QNX SDP secpolcompile")
-    sdk_check.add_argument("--image", type=Path, help="compare the default policy in a trusted QNX IFS with the expected policy")
+    sdk_check.add_argument("--image", type=Path, help="inspect a trusted QNX IFS with dumpifs")
     result.add_argument(
         "--expected-policy-bin", type=Path,
         help="compare --image against an approved compiled policy binary without recompiling source",
+    )
+    result.add_argument(
+        "--check-image-startup", action="store_true",
+        help="require a synchronous default policy push before typed launches in the built IFS startup script",
     )
     result.add_argument("--secpolcompile-exe", type=Path, help="trusted compiler for --verify-policy or --image")
     result.add_argument("--dumpifs-exe", type=Path, help="trusted dumpifs executable for --image")
@@ -72,12 +77,16 @@ def main(argv: list[str] | None = None) -> int:
         argument_parser.error("--verify-policy requires at least one --policy")
     if args.expected_policy_bin is not None and args.image is None:
         argument_parser.error("--expected-policy-bin requires --image")
-    if args.image is not None and not args.policy and args.expected_policy_bin is None:
-        argument_parser.error("--image requires --policy or --expected-policy-bin")
+    if args.check_image_startup and args.image is None:
+        argument_parser.error("--check-image-startup requires --image")
+    image_policy_requested = args.image is not None and bool(args.policy or args.expected_policy_bin)
+    if args.image is not None and not (image_policy_requested or args.check_image_startup):
+        argument_parser.error("--image requires --policy, --expected-policy-bin, or --check-image-startup")
     if args.expected_policy_bin is not None and args.secpolcompile_exe is not None:
         argument_parser.error("--expected-policy-bin does not use --secpolcompile-exe")
-    if args.secpolcompile_exe and not (args.verify_policy or args.image is not None):
-        argument_parser.error("--secpolcompile-exe requires --verify-policy or --image")
+    compiler_requested = args.verify_policy or (image_policy_requested and args.expected_policy_bin is None)
+    if args.secpolcompile_exe and not compiler_requested:
+        argument_parser.error("--secpolcompile-exe requires --verify-policy or --image with policy source")
     if args.dumpifs_exe and args.image is None:
         argument_parser.error("--dumpifs-exe requires --image")
     inputs: list[InputFile] = []
@@ -98,7 +107,6 @@ def main(argv: list[str] | None = None) -> int:
     if not inputs and args.image is None:
         argument_parser.error("supply at least one --buildfile, --policy, or mkqnximage command")
 
-    compiler_requested = args.verify_policy or (args.image is not None and args.expected_policy_bin is None)
     compiler = (args.secpolcompile_exe or discover_compiler()) if compiler_requested else None
     dumpifs = (args.dumpifs_exe or discover_dumpifs()) if args.image is not None else None
     if args.out:
@@ -127,8 +135,9 @@ def main(argv: list[str] | None = None) -> int:
     image_verification = (
         verify_image(
             args.image, args.policy, compiler=compiler, dumpifs=dumpifs, expected_policy_bin=args.expected_policy_bin,
-        ) if args.image is not None else None
+        ) if image_policy_requested else None
     )
+    image_startup = inspect_image_startup(args.image, dumpifs=dumpifs) if args.check_image_startup else None
     if args.format == "json":
         document = result.to_dict()
         if not args.include_source:
@@ -138,13 +147,21 @@ def main(argv: list[str] | None = None) -> int:
             document["policy_verification"] = verification.summary()
         if image_verification is not None:
             document["image_verification"] = image_verification.summary()
+        if image_startup is not None:
+            document["image_startup"] = image_startup.summary()
         rendered = json.dumps(document, indent=2, ensure_ascii=False)
     elif args.format == "sarif":
-        rendered = render_sarif(result, verification=verification, image_verification=image_verification)
+        rendered = render_sarif(
+            result, verification=verification, image_verification=image_verification, image_startup=image_startup,
+        )
     elif args.format == "html":
-        rendered = render_html(result, verification=verification, image_verification=image_verification)
+        rendered = render_html(
+            result, verification=verification, image_verification=image_verification, image_startup=image_startup,
+        )
     else:
-        rendered = render_text(result, verification=verification, image_verification=image_verification)
+        rendered = render_text(
+            result, verification=verification, image_verification=image_verification, image_startup=image_startup,
+        )
 
     if args.out:
         try:
@@ -156,11 +173,14 @@ def main(argv: list[str] | None = None) -> int:
     else:
         _print_report(rendered, sys.stdout, json_format=args.format in {"json", "sarif"})
 
+    artifact_exit = image_startup.exit_code if image_startup is not None else 0
     if image_verification is not None:
         if image_verification.status in {"mismatch", "missing", "policy_rejected"}:
-            return 1
-        if image_verification.status != "matched":
-            return 2
+            artifact_exit = max(artifact_exit, 1)
+        elif image_verification.status != "matched":
+            artifact_exit = 2
+    if artifact_exit:
+        return artifact_exit
     if verification is not None:
         if verification.status == "rejected":
             return 1
