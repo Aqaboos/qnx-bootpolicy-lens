@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import tempfile
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 from typing import Literal, Sequence
 
@@ -79,6 +80,8 @@ class ImageVerification:
     returncode: int | None = None
     expected_sha256: str | None = None
     embedded_sha256: str | None = None
+    expected_origin: Literal["compiled_source", "approved_binary"] = "compiled_source"
+    expected_artifact: str | None = None
 
     def summary(self) -> dict[str, str | int | None]:
         return {
@@ -90,6 +93,8 @@ class ImageVerification:
             "returncode": self.returncode,
             "expected_sha256": self.expected_sha256,
             "embedded_sha256": self.embedded_sha256,
+            "expected_origin": self.expected_origin,
+            "expected_artifact": self.expected_artifact,
         }
 
 
@@ -183,35 +188,48 @@ def verify_image(
     compiler: Path | None = None,
     dumpifs: Path | None = None,
     timeout_seconds: float = 30,
+    expected_policy_bin: Path | None = None,
 ) -> ImageVerification:
-    """Check the default policy in a trusted IFS against a fresh SDP compilation."""
-    if not policies:
-        raise ValueError("Image verification requires at least one policy file.")
+    """Compare the default IFS policy with approved bytes or a fresh SDP compilation."""
+    if expected_policy_bin is None and not policies:
+        raise ValueError("Image verification requires policy source or an approved policy binary.")
+    if expected_policy_bin is not None and compiler is not None:
+        raise ValueError("An approved policy binary does not use a policy compiler.")
     label = str(image)
+    report = partial(
+        ImageVerification,
+        expected_origin="approved_binary" if expected_policy_bin is not None else "compiled_source",
+        expected_artifact=str(expected_policy_bin) if expected_policy_bin is not None else None,
+    )
     inspector = dumpifs if dumpifs is not None else discover_dumpifs()
     if inspector is None:
-        return ImageVerification("unavailable", label, "dumpifs was not found on PATH.", "dumpifs")
+        return report("unavailable", label, "dumpifs was not found on PATH.", "dumpifs")
     try:
         inspector = _resolve_tool(inspector)
     except FileNotFoundError:
-        return ImageVerification("unavailable", label, "The dumpifs executable could not be found.", "dumpifs")
+        return report("unavailable", label, "The dumpifs executable could not be found.", "dumpifs")
     except OSError:
-        return ImageVerification("execution_error", label, "The dumpifs executable could not be accessed.", "dumpifs")
+        return report("execution_error", label, "The dumpifs executable could not be accessed.", "dumpifs")
 
     try:
         if not image.is_file():
-            return ImageVerification("execution_error", label, "Provide a readable IFS image file.")
+            return report("execution_error", label, "Provide a readable IFS image file.")
         with tempfile.TemporaryDirectory(prefix="bootpolicy-ifs-") as temporary:
             workspace = Path(temporary)
-            compiled = workspace / "expected.bin"
-            check = _run_policy_compiler(policies, compiler, timeout_seconds, binary=compiled)
-            if check.status != "accepted":
-                status = "policy_rejected" if check.status == "rejected" else check.status
-                return ImageVerification(status, label, check.message, "secpolcompile", check.returncode)
-            if not compiled.is_file() or not compiled.stat().st_size:
-                return ImageVerification(
-                    "execution_error", label, "secpolcompile did not produce a policy binary.", "secpolcompile", 0,
-                )
+            if expected_policy_bin is None:
+                compiled = workspace / "expected.bin"
+                check = _run_policy_compiler(policies, compiler, timeout_seconds, binary=compiled)
+                if check.status != "accepted":
+                    status = "policy_rejected" if check.status == "rejected" else check.status
+                    return report(status, label, check.message, "secpolcompile", check.returncode)
+                if not compiled.is_file() or not compiled.stat().st_size:
+                    return report(
+                        "execution_error", label, "secpolcompile did not produce a policy binary.", "secpolcompile", 0,
+                    )
+            else:
+                compiled = expected_policy_bin
+                if not compiled.is_file() or not compiled.stat().st_size:
+                    return report("execution_error", label, "Provide a readable, nonempty approved policy binary.")
             expected = _sha256(compiled)
 
             extraction = workspace / "extracted"
@@ -222,36 +240,34 @@ def verify_image(
                 timeout=timeout_seconds, check=False, shell=False,
             )
             if completed.returncode != 0:
-                return ImageVerification(
+                return report(
                     "execution_error", label, "dumpifs could not inspect the image. Check it with the QNX SDK.",
                     "dumpifs", completed.returncode, expected,
                 )
             embedded = extraction / IMAGE_POLICY_PATH.lstrip("/")
             if embedded.is_symlink() or (embedded.exists() and not embedded.is_file()):
-                return ImageVerification(
+                return report(
                     "execution_error", label, "The extracted policy is not a regular file.", "dumpifs", 0, expected,
                 )
             if not embedded.is_file():
-                return ImageVerification(
+                return report(
                     "missing", label, f"dumpifs extracted no regular file at archive path {IMAGE_POLICY_PATH}.",
                     "dumpifs", 0, expected,
                 )
             if not embedded.resolve().is_relative_to(extraction.resolve()):
-                return ImageVerification(
+                return report(
                     "execution_error", label, "The extracted policy path left the workspace.", "dumpifs", 0, expected,
                 )
             actual = _sha256(embedded)
     except subprocess.TimeoutExpired:
-        return ImageVerification("timeout", label, f"dumpifs exceeded the {timeout_seconds:g}-second timeout.", "dumpifs")
+        return report("timeout", label, f"dumpifs exceeded the {timeout_seconds:g}-second timeout.", "dumpifs")
     except OSError:
-        return ImageVerification("execution_error", label, "The IFS verification files could not be processed.")
+        return report("execution_error", label, "The IFS verification files could not be processed.")
 
     if expected == actual:
-        return ImageVerification(
-            "matched", label, "The embedded policy SHA-256 matches the freshly compiled policy.",
-            "dumpifs", 0, expected, actual,
-        )
-    return ImageVerification(
-            "mismatch", label,
-            "The policy digests differ. Check which compiled policy the build packaged.", "dumpifs", 0, expected, actual,
+        basis = "approved policy binary" if expected_policy_bin is not None else "freshly compiled policy"
+        return report("matched", label, f"The embedded policy SHA-256 matches the {basis}.", "dumpifs", 0, expected, actual)
+    return report(
+        "mismatch", label,
+        "The policy digests differ. Check which compiled policy the build packaged.", "dumpifs", 0, expected, actual,
     )

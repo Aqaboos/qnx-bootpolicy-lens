@@ -24,6 +24,16 @@ With QNX SDP 8.0 and QEMU prepared, `python -m evaluation.ifs_lab` runs the imag
 
 Exit `1` covers mismatch, missing policy, policy rejection, or a static finding at or above `--fail-on` (default `high`). Exit `2` covers command and file errors or an SDK check that could not finish. `--fail-on none` suppresses the static findings gate. The image gate still applies. Use the same SDK build and default compiler flags in the packaging job for a reproducible comparison. [Observed SDK results](docs/ifs-validation.md).
 
+### Check against an approved build artifact
+
+If a release job already has the compiled policy that was approved for packaging, pass it directly. This comparison uses `dumpifs` without running a compiler on the verification host.
+
+```bat
+bootpolicy-lens --image release.ifs --expected-policy-bin approved-secpol.bin --format json
+```
+
+The result records the input filename, expected SHA-256, and embedded SHA-256. Keep the approved binary with the release inputs so the comparison remains stable if the verification host's compiler version or flags change. You can still supply `--buildfile` and `--policy` to review that source alongside the byte comparison. The approved binary determines the expected bytes in this workflow.
+
 ## Run on Windows
 
 ```powershell

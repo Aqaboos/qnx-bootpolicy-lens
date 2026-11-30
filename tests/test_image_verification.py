@@ -88,11 +88,27 @@ class ImageVerificationTests(unittest.TestCase):
             ])
         return code, stdout.getvalue(), stderr.getvalue()
 
+    def run_binary_cli(self, binary, *args):
+        stdout = io.StringIO()
+        stderr = io.StringIO()
+        with (
+            patch("qnx_guard.cli.discover_compiler", side_effect=AssertionError("unexpected compiler lookup")),
+            patch("qnx_guard.sdk.subprocess.run", side_effect=self.run_sdk_tool) as commands,
+            contextlib.redirect_stdout(stdout),
+            contextlib.redirect_stderr(stderr),
+        ):
+            code = main([
+                "--image", str(self.image), "--expected-policy-bin", str(binary),
+                "--dumpifs-exe", str(self.dumpifs), *args,
+            ])
+        return code, stdout.getvalue(), stderr.getvalue(), commands.call_count
+
     def test_compares_exact_policy_content_in_an_isolated_directory(self):
         result, commands = self.verify()
         expected_digest = hashlib.sha256(self.expected).hexdigest()
         self.assertEqual(commands, 2)
         self.assertEqual(result.status, "matched")
+        self.assertEqual(result.expected_origin, "compiled_source")
         self.assertEqual(result.expected_sha256, expected_digest)
         self.assertEqual(result.embedded_sha256, expected_digest)
 
@@ -204,6 +220,47 @@ class ImageVerificationTests(unittest.TestCase):
         self.assertEqual(report["image_verification"]["status"], "matched")
         self.assertEqual(report["findings"][0]["rule_id"], "QNX-POL-ATTACH-ROOT-RECURSIVE")
 
+    def test_approved_binary_checks_exact_bytes_without_source_or_compiler(self):
+        approved = self.root / "approved policy.bin"
+        approved.write_bytes(self.expected)
+        for embedded, expected_code, expected_status in (
+            (self.expected, 0, "matched"), (b"stale policy", 1, "mismatch"), (None, 1, "missing"),
+        ):
+            with self.subTest(status=expected_status):
+                self.embedded = embedded
+                code, output, errors, commands = self.run_binary_cli(approved, "--format", "json")
+                self.assertEqual((code, errors, commands), (expected_code, "", 1))
+                document = json.loads(output)
+                proof = document["image_verification"]
+                self.assertEqual(document["inputs"], [])
+                self.assertEqual(proof["status"], expected_status)
+                self.assertEqual(proof["expected_origin"], "approved_binary")
+                self.assertEqual(proof["expected_artifact"], str(approved))
+                self.assertEqual(proof["expected_sha256"], hashlib.sha256(self.expected).hexdigest())
+
+    def test_approved_binary_and_static_policy_inputs_are_checked_independently(self):
+        approved = self.root / "approved.bin"
+        approved.write_bytes(self.expected)
+        self.policies[0].write_text("allow_attach logger_t /...;\n", encoding="utf-8")
+        code, output, errors, commands = self.run_binary_cli(
+            approved, "--policy", str(self.policies[0]), "--format", "json",
+        )
+        self.assertEqual((code, errors, commands), (1, "", 1))
+        document = json.loads(output)
+        self.assertEqual(document["image_verification"]["status"], "matched")
+        self.assertEqual(document["findings"][0]["rule_id"], "QNX-POL-ATTACH-ROOT-RECURSIVE")
+
+    def test_empty_approved_binary_rejected_and_protected_from_output_clobbering(self):
+        approved = self.root / "approved.bin"
+        approved.write_bytes(b"")
+        code, output, _, commands = self.run_binary_cli(approved, "--format", "json")
+        self.assertEqual((code, commands), (2, 0))
+        self.assertEqual(json.loads(output)["image_verification"]["status"], "execution_error")
+        code, _, errors, commands = self.run_binary_cli(approved, "--out", str(approved))
+        self.assertEqual((code, commands), (2, 0))
+        self.assertIn("would overwrite an input file", errors)
+        self.assertEqual(approved.read_bytes(), b"")
+
     def test_report_cannot_overwrite_the_image_or_the_extractor(self):
         for path in (self.image, self.dumpifs):
             with self.subTest(path=path):
@@ -217,6 +274,9 @@ class ImageVerificationTests(unittest.TestCase):
         for arguments in (
             ["--image", str(self.image)],
             ["--policy", str(self.policies[0]), "--dumpifs-exe", str(self.dumpifs)],
+            ["--expected-policy-bin", str(self.policies[0])],
+            ["--image", str(self.image), "--expected-policy-bin", str(self.policies[0]),
+             "--secpolcompile-exe", str(self.compiler)],
         ):
             with self.subTest(arguments=arguments), contextlib.redirect_stderr(io.StringIO()):
                 with self.assertRaises(SystemExit) as failure:

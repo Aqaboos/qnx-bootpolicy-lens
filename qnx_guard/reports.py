@@ -28,6 +28,10 @@ def _html_evidence(value: str) -> str:
 
 def _image_details(verification: ImageVerification) -> list[tuple[str, str]]:
     details = [("Image", verification.image), ("Policy path", IMAGE_POLICY_PATH)]
+    if verification.expected_artifact is not None:
+        details.append(("Approved policy binary", verification.expected_artifact))
+    else:
+        details.append(("Expected bytes", "Fresh compilation of the supplied policy source"))
     if verification.expected_sha256 is not None:
         details.append(("Expected SHA-256", verification.expected_sha256))
     if verification.embedded_sha256 is not None:
