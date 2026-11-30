@@ -1,48 +1,14 @@
-# BootPolicy Lens demo storyboard
+# BootPolicy Lens demo · 2 minutes 42 seconds
 
-**Run time:** about 2 minutes 30 seconds. Record the Windows terminal and local HTML report in English. Run the commands from the source root. Use the original fixtures shown below and keep the terminal font large enough for source lines and rule IDs to be legible.
+Capture the Windows CLI, its local HTML report, and the actual QEMU serial output. Build from the candidate checkout using the [codelab](codelab.md) and [target validation](target-validation.md). Put the full tested revision on the closing card. Use a large terminal font and English captions.
 
-## 0:00–0:20 — What the tool reviews
+| Time | Show | Narration |
+| --- | --- | --- |
+| 0:00–0:17 | Display the old and current attachment paths in the two policy files. | “The source review approved a new device path. In this lab, the older policy denies the new path.” |
+| 0:17–0:46 | Run the source exercise in the codelab. Open the resulting HTML. Highlight the service before `secpolpush`, then its type and linked grant. | “BootPolicy Lens lets the release reviewer trace service startup and policy grants back to source.” |
+| 0:46–1:16 | Show QNX SDP 8.0 compiling both revisions and `mkifs` building the stale UEFI IFS. Check that EFI with `--image`. Hold `mismatch`, the two digests, and exit `1`. | “Both policy revisions compile. The SDK extracts the exact packaged policy, and BootPolicy Lens compares it with a fresh build of the approved source.” |
+| 1:16–1:48 | Package the approved policy in the same UEFI build and rerun the check. Show `matched` and exit `0`. | “I changed which policy the build packaged. The new IFS contains the same policy bytes that the approved source produces.” |
+| 1:48–2:18 | Show matching digests for a checked EFI and its copy read back from the FAT disk. Then show the two QNX 8.0 QEMU serial captures and their policy IDs and attachment outcomes. | “QEMU boots the EFI files that the host checked. The stale policy denies the current path and allows the retired one. The rebuilt policy allows the current path and denies the retired one.” |
+| 2:18–2:42 | Show the codelab, full commit, `--image` command, and recorded test count. | “The tutorial starts from a clean Windows install and builds a stale, fixed, and missing-policy image. Follow the target exercise to reproduce the two decisions in QEMU.” |
 
-**Show:** `examples/review.build`, with the service launch and policy push visible together.
-
-**Say:** “BootPolicy Lens reviews QNX 8.0 image deployment inputs on Windows. It reads the image command, startup buildfile, and text security policy together. Here, a service is listed before the command that applies the compiled policy.”
-
-## 0:20–1:10 — Follow the finding to its source
-
-**Run:**
-
-```powershell
-python -m qnx_guard --buildfile examples/review.build --policy examples/review.policy --mkqnximage-cmd 'mkqnximage --secpol=open --policy=review.policy' --format html --out reports/demo.html --fail-on none
-Start-Process (Resolve-Path reports/demo.html).Path
-```
-
-**Show:** The startup timeline and `QNX-BOOT-PUSH-AFTER-SERVICE`. Highlight the two cited lines, then show **Startup policy bindings** for `slogger2`, including the `logger_t` declaration and the broad path rule.
-
-**Say:** “The boot-order finding points to the service at line four and the policy push at line five. The startup policy section follows that same command’s logger type into the supplied policy. You can see the declaration and the broad attachment rule on their own lines. The report also identifies the image command’s open generation mode.”
-
-## 1:10–1:45 — Review the revised inputs
-
-**Run:**
-
-```powershell
-python -m qnx_guard --buildfile examples/secure.build --policy examples/secure.policy --mkqnximage-cmd 'mkqnximage --secpol=secure --policy=secure.policy'
-```
-
-**Show:** The revised timeline starts with the policy push. The scanner reports zero findings.
-
-**Say:** “In the revised example, the policy push comes before the services, and the image command selects secure mode. Zero findings means none of the scanner’s rules matched this input. Image construction and runtime enforcement require separate verification.”
-
-## 1:45–2:15 — Show QNX 8.0 source evaluation
-
-**Run:** `python -m evaluation.official_bsp`. Allow the download to finish before recording this segment if network timing is unpredictable, and show the actual completed output.
-
-**Show:** The recognized startup lines from the pinned Raspberry Pi 4 and Pi 5 buildfiles. Show the late and early policy-push controls, then the edited `random` launch and its original test policy.
-
-**Say:** “The evaluator checks pinned QNX SDP 8.0 board-support sources. Moving an inserted policy push changes the finding on a local copy of the Pi 4 source. A final control edits the Pi 4 random launch and checks its two citations in our test policy.”
-
-## 2:15–2:30 — Reproduce the workflow
-
-**Show:** The codelab link and the [licensed compiler results](sdk-validation.md).
-
-**Say:** “Run the source examples with Python or install the `bootpolicy-lens` command. After recording the Windows demo, we compiled the included secure policy with licensed QNX SDP 8.0, and BootPolicy Lens also reported it accepted. Image building and target boot remain unverified.”
+Use the [target exercise](target-validation.md) for the video’s before and after IFS files so the host check and guest output concern the same bytes. Keep the short Multiboot codelab and the UEFI target exercise labeled on screen. Check public, signed-out playback before updating the submitted video URL.

@@ -1,0 +1,2 @@
+[num_sectors=32768]
+EFI/BOOT/BOOTX64.EFI=./target.efi

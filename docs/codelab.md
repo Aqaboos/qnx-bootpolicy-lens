@@ -1,6 +1,6 @@
 # Codelab · Catch a stale QNX 8.0 policy in a built image
 
-In about 20 minutes, compile two revisions of a QNX security policy, assemble x86-64 image filesystems with `mkifs`, and add a check that fails when packaging picks up yesterday’s policy. The experiment uses a permitted resource-manager path change. Both revisions compile. Only one is the policy approved for release.
+In about 20 minutes, compile two revisions of a QNX security policy, assemble x86-64 Multiboot image filesystems with `mkifs`, and add a check that fails when packaging picks up yesterday’s policy. The experiment uses a permitted resource-manager path change. Both revisions compile. Only one is the policy approved for release.
 
 Use Windows, Python 3.10+, and an activated QNX SDP 8.0 with the x86-64 target components. The lab uses original text fixtures and generates the binaries on your computer. The [source review exercise](#source-review-without-the-sdk) needs only Python.
 
@@ -75,6 +75,10 @@ type missing.json
 Expect `missing` and exit `1`. A successful image build can leave out the policy. In CI, run the `fixed.ifs` verification after your build against the IFS intended for release. Pass policy source files in the same order and use the same SDK build and compiler options as the packaging step. The check compiles with default options. A byte-for-byte digest check can flag different compiler builds or options even when the policy intent is equivalent.
 
 Exit `1` also covers a source finding above the configured threshold or compiler rejection. Exit `2` means the verification could not complete, for example because an SDK tool is missing or the IFS is unreadable. JSON records the reason in `image_verification.status`. The check looks for a regular `/proc/boot/secpol.bin` entry in a trusted IFS. If you use a custom runtime mount, symlink, outer disk image, or alternate compiled policy path, inspect that configuration separately. To confirm policy application, exercise the actual target after boot.
+
+## Optional · Observe enforcement on QNX
+
+Use the [QEMU target exercise](target-validation.md) to build two x86-64 UEFI images with the same policy revisions. The serial output shows the QNX policy ID change at `secpolpush` and a typed resource manager trying both paths. Compare the result to your prediction from the two policy files.
 
 ## Source review without the SDK
 

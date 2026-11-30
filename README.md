@@ -18,6 +18,8 @@ bootpolicy-lens --buildfile image.build --policy expected.policy --image release
 
 The [codelab](docs/codelab.md) builds three x86-64 IFS variants with `mkifs`. The same reviewed policy produces a **mismatch** for the stale IFS, a **match** for the rebuilt IFS, and a **missing** result for the IFS without a policy. BootPolicy Lens calls `secpolcompile` in the supplied policy-file order and uses `dumpifs` to extract the exact default archive entry. It reports both SHA-256 values when available.
 
+In a separate x86-64 UEFI exercise, the checked stale and rebuilt images booted QNX OS 8.0 in QEMU. The stale policy denied the test service's current device path and allowed its retired path. The rebuilt policy reversed those decisions. The [target validation](docs/target-validation.md) includes source, build commands, hashes, and the serial output for both runs.
+
 Exit `1` covers mismatch, missing policy, policy rejection, or a static finding at or above `--fail-on` (default `high`). Exit `2` covers command and file errors or an SDK check that could not finish. `--fail-on none` suppresses the static findings gate. The image gate still applies. Use the same SDK build and default compiler flags in the packaging job for a reproducible comparison. [Observed SDK results](docs/ifs-validation.md).
 
 ## Run on Windows
