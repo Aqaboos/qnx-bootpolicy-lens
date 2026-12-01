@@ -71,6 +71,7 @@ jobs:
             throw 'Expected both captures to match the same immutable active policy ID.'
           }
           Write-Output 'Installed CLI accepted the approved capture (0), rejected the stale digest despite the same ID (1), and declined the capture without a measurement (2).'
+          exit 0
 
   official-bsp-source:
     name: Pinned QNX BSP source replay

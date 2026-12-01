@@ -12,7 +12,7 @@ Start with the [recorded evidence](evidence/README.md) to inspect the cases befo
 
 Run the installed CLI against [two recorded x86-64 QNX 8.0 boots](verify-boot.md#see-the-same-id-control-on-qnx-80). The approved and stale captures both report the immutable policy ID `800006a5`. Predict which capture will pass when the verifier also checks the SHA-256 of the policy observed in the guest against the retained release approval.
 
-From the repository root in PowerShell, create a fresh temporary environment. The install builds a wheel and may fetch `setuptools` from your Python package index.
+From the repository root in PowerShell on Windows, create a fresh temporary environment. The install builds a wheel and may fetch `setuptools` from your Python package index.
 
 ```powershell
 $evidence = Join-Path (Get-Location).Path 'docs/evidence'
