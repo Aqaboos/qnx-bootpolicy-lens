@@ -1,0 +1,23 @@
+# Host-only x86-64 image used to validate a documented grouped on option.
+# Build from a workspace containing one approved expected.bin and bootpolicy-probe.
+[virtual=x86_64,multiboot] .boot = {
+    startup-x86
+    PATH=/proc/boot LD_LIBRARY_PATH=/proc/boot procnto-smp-instr
+}
+
+[+script] .script = {
+    secpolpush
+    on -dTlab_probe_t /proc/boot/bootpolicy-probe /dev/bootpolicy-lab
+}
+libc.so.6
+libgcc_s.so.1
+libtracelog.so.1
+libz.so
+ldqnx-64.so.2
+libsecpol.so.1
+libsecpolev.so.1
+libfsnotify.so.1
+on
+secpolpush
+[perms=0755] bootpolicy-probe=./bootpolicy-probe
+secpol.bin=./expected.bin

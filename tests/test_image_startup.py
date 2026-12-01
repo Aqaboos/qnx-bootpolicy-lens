@@ -190,8 +190,26 @@ class ImageStartupTests(unittest.TestCase):
         self.assertEqual([row.kind for row in result.evidence], ["unsupported_push", "unsupported_launch"])
         self.assertNotIn("secret", repr(result.summary()))
 
-    def test_unresolved_grouped_launch_before_push_does_not_disappear(self):
-        for option in ("-dT", "-dTdemo_t", "-dd", "-Q"):
+    def test_documented_grouped_detach_keeps_typed_launch_visible(self):
+        push = external(PUSH)
+        cases = (
+            ("-dTdemo_t",),
+            ("-dT", "demo_t"),
+            ("-dS/proc/boot/secpol.bin", "-Tdemo_t"),
+            ("-dp21r", "-Tdemo_t"),
+            ("-du22:22,23", "-Tdemo_t"),
+        )
+        for options in cases:
+            with self.subTest(options=options):
+                launch = external("on", *options, "demo")
+                early, _ = self.inspect(launch + push + END)
+                late, _ = self.inspect(push + launch + END)
+                self.assertEqual((early.status, early.exit_code), ("violation", 1))
+                self.assertEqual((late.status, late.exit_code), ("verified", 0))
+                self.assertIn("detached", early.evidence[0].detail)
+
+    def test_unresolved_or_duplicate_grouped_launch_before_push_does_not_disappear(self):
+        for option in ("-dd", "-dQ", "-Q"):
             with self.subTest(option=option):
                 early = external("on", option, "demo_t", "demo")
                 result, _ = self.inspect(early + external(PUSH) + external(*TYPED) + END)

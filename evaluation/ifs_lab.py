@@ -399,7 +399,11 @@ def startup_controls(output: Path, sdk: dict[str, str], approved: Path, probe: P
     approved_hash = sha256(approved)
     shutil.copyfile(approved, output / "expected.bin")
     shutil.copyfile(probe, output / "bootpolicy-probe")
-    for case, status, code in (("early", "violation", 1), ("fixed", "verified", 0)):
+    for case, status, code in (
+        ("early", "violation", 1),
+        ("fixed", "verified", 0),
+        ("grouped-fixed", "verified", 0),
+    ):
         buildfile = f"startup-order-{case}.build"
         shutil.copyfile(FIXTURES / buildfile, output / buildfile)
         image = output / f"{case}.ifs"

@@ -64,7 +64,11 @@ def _build_details(summary: dict) -> str:
 
 def _startup_controls(summary: dict) -> str:
     controls = []
-    for key, title in (("early", "Early typed launch"), ("fixed", "Policy push first")):
+    for key, title in (
+        ("early", "Early typed launch"),
+        ("fixed", "Policy push first"),
+        ("grouped-fixed", "Grouped detached launch"),
+    ):
         case = summary.get("startup", {}).get(key, {})
         if not case:
             continue
@@ -79,7 +83,7 @@ def _startup_controls(summary: dict) -> str:
         return ""
     return (
         '<section><h2>Compiled startup order</h2>'
-        '<p>Both images contain the approved policy. The command order changes the release check.</p>'
+        '<p>Every control image contains the approved policy. Command form and order change the release check.</p>'
         f'<div class="grid">{"".join(controls)}</div></section>'
     )
 

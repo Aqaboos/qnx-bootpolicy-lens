@@ -171,12 +171,29 @@ def _supported_on_prefix(options: tuple[str, ...]) -> bool:
     return True
 
 
+def _expand_supported_on_groups(arguments: tuple[str, ...]) -> tuple[str, ...]:
+    """Expand a documented ``-d`` group without broadening the gate's scope.
+
+    QNX permits a no-argument option to precede another option after the same
+    dash. Of the modifiers accepted by the compiled-order gate, only ``-d``
+    takes no argument, so ``-dTtype`` is equivalent to ``-d -Ttype``. Leave
+    every other token intact so unknown or duplicate groups remain ambiguous.
+    """
+    expanded: list[str] = []
+    for argument in arguments:
+        if argument.startswith("-d") and argument[2:3] in {"T", "S", "u", "p"}:
+            expanded.extend(("-d", "-" + argument[2:]))
+        else:
+            expanded.append(argument)
+    return tuple(expanded)
+
+
 def _inspect_on(
     executable: str, arguments: tuple[str, ...], ordinal: int, *, background: bool,
 ) -> StartupEvidence | None:
     # The source parser recognizes QNX option boundaries. Use it only to
     # find the target, then accept a smaller set of options for the gate.
-    words = (executable, *arguments)
+    words = (executable, *_expand_supported_on_groups(arguments))
     security_type, policy_path, detached, _, target_index = _on_target(words)
     options = words[1:target_index]
     target = words[target_index] if target_index < len(words) else ""

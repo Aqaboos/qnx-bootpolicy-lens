@@ -129,7 +129,7 @@ Source findings cover the supplied text. External scripts, unresolved buildfile 
 
 The image check needs a trusted, `dumpifs`-readable IFS with a regular file at the exact archive path `/proc/boot/secpol.bin`. Inspect custom mount points, symlinks, outer disk images, and alternate policy paths separately. A match verifies the packaged bytes. Policy selection and enforcement on the running system require a target test.
 
-The compiled order check covers direct typed `on -T` launches and a foreground push to the default policy path in a supported little-endian QNX 8.0 startup script. It accepts literal ungrouped `-d`, `-u` and `-p` launch options and the default `-S` policy path. Grouped or unresolved options produce an inconclusive result. Shell wrappers and commands outside that script require separate review. A pass describes the emitted sequence. Use the target lab to observe whether QNX applies the policy and how it handles a resource-manager operation.
+The compiled order check covers direct typed `on -T` launches and a foreground push to the default policy path in a supported little-endian QNX 8.0 startup script. It accepts literal `-d`, `-u` and `-p` launch options, the default `-S` policy path, and documented groups where `-d` immediately precedes one of those supported value-taking options (for example, `-dTservice_t`). Other grouped or unresolved options produce an inconclusive result. Shell wrappers and commands outside that script require separate review. A pass describes the emitted sequence. Use the target lab to observe whether QNX applies the policy and how it handles a resource-manager operation.
 
 ## Documentation used for rules
 

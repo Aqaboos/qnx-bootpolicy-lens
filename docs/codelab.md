@@ -116,7 +116,7 @@ Exit `1` also covers a source finding above the configured threshold or compiler
 
 ## 6. Catch a second release fault with the correct policy
 
-Run the full or host-only lab if you have not already done so. Open the printed `summary.html` and inspect **Compiled startup order**. Both controls use the same approved policy binary. Before opening their reports, predict which check will distinguish them. Then follow the links and read the positions of the typed launch and policy push.
+Run the full or host-only lab if you have not already done so. Open the printed `summary.html` and inspect **Compiled startup order**. All three controls use the same approved policy binary. Before opening their reports, predict which check will distinguish the early launch from the two policy-first cases. Then follow the links and read the positions of the typed launch and policy push.
 
 Try the correction yourself. In an SDK Command Prompt at the checkout root, point `LAB_OUTPUT` at the evidence directory printed by the runner:
 
@@ -137,6 +137,8 @@ echo Corrected release check exit %ERRORLEVEL%
 ```
 
 The corrected image reports both `matched` and `verified` with exit `0`. The earlier image reported `matched` and `violation` with exit `1`. Find the approved policy digest and the command ordinals in both reports. Which evidence tells your release job that moving the command solved the problem?
+
+The lab also builds `grouped-fixed.ifs` from a launch written as `on -dTlab_probe_t ...`. QNX documents a no-argument option followed by another option after one dash as a supported group. Its report must retain the detached typed launch and return `verified`, providing an SDK-compiled control for that command-line form.
 
 Use the [release manifest](release-gate.md) to keep both checks in your build pipeline, including across multiple architectures.
 
