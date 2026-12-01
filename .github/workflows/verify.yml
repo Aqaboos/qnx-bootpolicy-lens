@@ -34,6 +34,43 @@ jobs:
         run: python -m evaluation.application_replay
       - name: Exercise CLI on review fixture
         run: python -m qnx_guard --buildfile examples/review.build --policy examples/review.policy --format sarif --out reports/review.sarif --fail-on none
+      - name: Replay recorded boot decisions with the installed CLI
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $false
+          $lab = Join-Path $env:RUNNER_TEMP 'installed-boot-replay'
+          python -m venv $lab
+          if ($LASTEXITCODE -ne 0) { throw 'Could not create the lab environment.' }
+          if ($IsWindows) {
+            $python = Join-Path $lab 'Scripts/python.exe'
+            $lens = Join-Path $lab 'Scripts/bootpolicy-lens.exe'
+          } else {
+            $python = Join-Path $lab 'bin/python'
+            $lens = Join-Path $lab 'bin/bootpolicy-lens'
+          }
+          & $python -m pip install --no-deps .
+          if ($LASTEXITCODE -ne 0) { throw 'Could not install the project wheel.' }
+          $evidence = Join-Path $env:GITHUB_WORKSPACE 'docs/evidence'
+          $approval = Join-Path $evidence 'receipt-approval.json'
+          Set-Location -LiteralPath $lab
+
+          & $lens verify-boot $approval --target 'x86-64 UEFI' --serial "$evidence/receipt-expected.txt" --format json --out approved.json
+          if ($LASTEXITCODE -ne 0) { throw "Expected approval exit 0, got $LASTEXITCODE." }
+          & $lens verify-boot $approval --target 'x86-64 UEFI' --serial "$evidence/receipt-stale.txt" --format json --out stale.json
+          if ($LASTEXITCODE -ne 1) { throw "Expected stale exit 1, got $LASTEXITCODE." }
+          & $lens verify-boot $approval --target 'x86-64 UEFI' --serial "$evidence/x86_64-expected.txt" --format json --out inconclusive.json
+          if ($LASTEXITCODE -ne 2 -or (Test-Path -LiteralPath 'inconclusive.json')) { throw 'Expected exit 2 and no report without a measurement.' }
+
+          $approved = Get-Content -Raw -LiteralPath 'approved.json' | ConvertFrom-Json
+          $stale = Get-Content -Raw -LiteralPath 'stale.json' | ConvertFrom-Json
+          if ($approved.checks.policy_file -ne 'matched' -or $stale.checks.policy_file -ne 'mismatch') {
+            throw 'Expected only the approved capture to match the approved policy digest.'
+          }
+          if ($approved.checks.active_policy_id -ne 'matched' -or $stale.checks.active_policy_id -ne 'matched' -or
+              $approved.observed_active_policy_id -ne '800006a5' -or $stale.observed_active_policy_id -ne '800006a5') {
+            throw 'Expected both captures to match the same immutable active policy ID.'
+          }
+          Write-Output 'Installed CLI accepted the approved capture (0), rejected the stale digest despite the same ID (1), and declined the capture without a measurement (2).'
 
   official-bsp-source:
     name: Pinned QNX BSP source replay

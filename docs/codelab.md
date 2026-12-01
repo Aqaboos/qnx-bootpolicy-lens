@@ -8,6 +8,43 @@ For a warm-up, [download the offline prediction exercise](evidence/exercises.htm
 
 Start with the [recorded evidence](evidence/README.md) to inspect the cases before setting up the SDK or QEMU. The evidence page includes the startup-order and same-ID controls and the raw QNX serial transcripts.
 
+## Replay the boot gate without the SDK
+
+Run the installed CLI against [two recorded x86-64 QNX 8.0 boots](verify-boot.md#see-the-same-id-control-on-qnx-80). The approved and stale captures both report the immutable policy ID `800006a5`. Predict which capture will pass when the verifier also checks the SHA-256 of the policy observed in the guest against the retained release approval.
+
+From the repository root in PowerShell, create a fresh temporary environment. The install builds a wheel and may fetch `setuptools` from your Python package index.
+
+```powershell
+$evidence = Join-Path (Get-Location).Path 'docs/evidence'
+$lab = Join-Path ([IO.Path]::GetTempPath()) "lens-boot-$([guid]::NewGuid())"
+python -m venv $lab
+if ($LASTEXITCODE -ne 0) { throw 'Could not create the lab environment.' }
+& "$lab/Scripts/python.exe" -m pip install --no-deps .
+if ($LASTEXITCODE -ne 0) { throw 'Could not install BootPolicy Lens.' }
+$lens = Join-Path $lab 'Scripts/bootpolicy-lens.exe'
+$approval = Join-Path $evidence 'receipt-approval.json'
+```
+
+Compare both captures with the same approval. The third input is a retained boot log with no policy measurement record. PowerShell 7 users who enabled `$PSNativeCommandUseErrorActionPreference` can set it to `$false` before running the expected rejection and inconclusive cases.
+
+```powershell
+& $lens verify-boot $approval --target 'x86-64 UEFI' --serial "$evidence/receipt-expected.txt" --format json --out "$lab/approved.json"
+"Approved exit: $LASTEXITCODE"
+& $lens verify-boot $approval --target 'x86-64 UEFI' --serial "$evidence/receipt-stale.txt" --format json --out "$lab/stale.json"
+"Stale exit: $LASTEXITCODE"
+& $lens verify-boot $approval --target 'x86-64 UEFI' --serial "$evidence/x86_64-expected.txt" --format json --out "$lab/inconclusive.json"
+"Missing measurement exit: $LASTEXITCODE"
+Get-Content "$lab/approved.json", "$lab/stale.json"
+```
+
+| Capture | Active ID check | Policy file check | Exit |
+| --- | --- | --- | --- |
+| Approved | `matched` | `matched` | `0` |
+| Stale | `matched` | `mismatch` | `1` |
+| Missing measurement | Unavailable | Unavailable | `2`, with a diagnostic and no report |
+
+Compare `observed_active_policy_id` and `observed_policy_sha256` in the two reports. The identical IDs cannot distinguish the binaries. The replay compares retained measurements with a retained approval. A new release requires its own trusted approval and single-boot capture. The [hosted workflow](../.github/workflows/verify.yml) repeats all three decisions from outside the checkout using an installed wheel.
+
 ## Run the full lab in one command
 
 Use this path to reproduce the host and guest checks together. Open **Command Prompt** in a fresh checkout and initialize the SDK with `call "%USERPROFILE%\qnx800\qnxsdp-env.bat"`, adjusting the path to your installation. The runner uses Python from the checkout and Python's standard library.
