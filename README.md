@@ -6,6 +6,7 @@ In two QNX 8.0 guests, different policy binaries reported the same immutable act
 
 | Start here | Requirements | What you can verify |
 | --- | --- | --- |
+| [Watch the 2:17 submission demo](https://www.youtube.com/watch?v=5x9lzK7N_dQ) and [follow the chapter guide](docs/demo.md) | Browser | Windows release gate and recorded QNX OS 8.0 guest results on x86-64 and AArch64 QEMU |
 | [Inspect recorded results](docs/evidence/README.md) | Browser, or Python 3.10+ to recheck the records | Eleven QNX transcripts covering two architectures, startup order, active policy ID and two application checks |
 | [Source review](#run-on-windows) | Python 3.10+ | Findings, startup commands and their policy rules |
 | [Host codelab](docs/codelab.md#run-the-host-checks-without-wsl) | Windows and QNX SDP 8.0 | Packaged-policy bytes, compiled startup order and EFI identity inside the lab boot disk |
