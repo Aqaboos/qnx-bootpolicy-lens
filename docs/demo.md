@@ -1,6 +1,6 @@
 # BootPolicy Lens 0.3 demo
 
-The 2:17 review cut uses actual Windows CLI output, timed serial excerpts from fresh QNX 8.0 boots, and four application transcripts. The video identifies the source revisions used for the main guest suite, the application tests, and the release gate capture. [Recorded evidence and replay](evidence/README.md).
+The [2:17 public submission demo](https://www.youtube.com/watch?v=5x9lzK7N_dQ) uses actual Windows CLI output, timed serial excerpts from fresh QNX 8.0 boots, and four application transcripts. The video identifies the source revisions used for the main guest suite, the application tests, and the release gate capture. [Recorded evidence and replay](evidence/README.md).
 
 | Time | What the demo shows |
 | --- | --- |
@@ -14,4 +14,4 @@ The 2:17 review cut uses actual Windows CLI output, timed serial excerpts from f
 | 1:44–2:03 | One-command codelab, Windows host-only option, and offline verification of the initial guest records. |
 | 2:03–2:17 | Source, tutorial, and both commands to verify all eleven captured guest records. |
 
-The [2:06 public submission baseline](https://youtu.be/8AkbEBG4CqQ) covers x86-64 policy packaging and replay at revision `7b95215`.
+The [earlier 2:06 demo](https://youtu.be/8AkbEBG4CqQ) covers x86-64 policy packaging and replay at revision `7b95215`.
